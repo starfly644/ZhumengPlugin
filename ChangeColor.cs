@@ -2,6 +2,7 @@
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
+using Autodesk.AutoCAD.Colors;
 
 // 注册命令类（只需1次）
 [assembly: CommandClass(typeof(AutoCAD_CSharp_plug_in.ChangeColor))]
@@ -298,5 +299,12 @@ namespace AutoCAD_CSharp_plug_in
         [CommandMethod("253")] public void SetColor253() { SetEntityColor(253); }
         [CommandMethod("254")] public void SetColor254() { SetEntityColor(254); }
         [CommandMethod("255")] public void SetColor255() { SetEntityColor(255); }
+
+        // 跟随块颜色
+        [CommandMethod("0")] public void SetColor0() { SetEntityColor(0); }
+
+        //跟随图层颜色
+        [CommandMethod("256")] public void SetColor256() { SetEntityColor(256); }
+
     }
 }
