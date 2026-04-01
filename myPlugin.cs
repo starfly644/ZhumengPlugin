@@ -1,48 +1,41 @@
-﻿// (C) Copyright 2026 by  
+﻿// (C) 版权所有 2026
 //
-using Autodesk.AutoCAD.ApplicationServices;
-using Autodesk.AutoCAD.DatabaseServices;
-using Autodesk.AutoCAD.EditorInput;
-using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
-using System;
 
-// This line is not mandatory, but improves loading performances
+// 这一行不是必须的，但可以提高插件加载性能
 [assembly: ExtensionApplication(typeof(AutoCAD_CSharp_plug_in.MyPlugin))]
 
 namespace AutoCAD_CSharp_plug_in
 {
-    // This class is instantiated by AutoCAD once and kept alive for the 
-    // duration of the session. If you don't do any one time initialization 
-    // then you should remove this class.
+    // 这个类只会被 AutoCAD 实例化一次，并在整个软件运行期间保持有效。
+    // 如果你不需要执行任何**一次性初始化**操作，可以删除这个类。
     public class MyPlugin : IExtensionApplication
     {
 
         void IExtensionApplication.Initialize()
         {
-            // Add one time initialization here
-            // One common scenario is to setup a callback function here that 
-            // unmanaged code can call. 
-            // To do this:
-            // 1. Export a function from unmanaged code that takes a function
-            //    pointer and stores the passed in value in a global variable.
-            // 2. Call this exported function in this function passing delegate.
-            // 3. When unmanaged code needs the services of this managed module
-            //    you simply call acrxLoadApp() and by the time acrxLoadApp 
-            //    returns  global function pointer is initialized to point to
-            //    the C# delegate.
-            // For more info see: 
-            // http://msdn2.microsoft.com/en-US/library/5zwkzwf4(VS.80).aspx
-            // http://msdn2.microsoft.com/en-us/library/44ey4b32(VS.80).aspx
+            // 在这里添加**只执行一次**的初始化代码
+            // 一个常见的用途是：在这里设置一个回调函数，供非托管代码调用。
+            // 
+            // 实现方法：
+            // 1. 在非托管代码中导出一个函数，该函数接收一个函数指针，并将传入的值保存到全局变量中。
+            // 2. 在此方法中调用该导出函数，并传入委托（delegate）。
+            // 3. 当非托管代码需要此托管模块的服务时，
+            //    你只需调用 acrxLoadApp()，当 acrxLoadApp() 返回时，
+            //    全局函数指针已经被初始化，指向 C# 委托。
+            // 
+            // 更多信息请参考：
+            // http://msdn2.microsoft.com/en-US/library/5zwkzwf4(VS.85).aspx
+            // http://msdn2.microsoft.com/en-US/library/44ey4b32(VS.85).aspx
             // http://msdn2.microsoft.com/en-US/library/7esfatk4.aspx
-            // as well as some of the existing AutoCAD managed apps.
+            // 以及一些现有的 AutoCAD 托管应用程序。
 
-            // Initialize your plug-in application here
+            // 在这里初始化你的插件应用程序
         }
 
         void IExtensionApplication.Terminate()
         {
-            // Do plug-in application clean up here
+            // 在这里执行插件的清理工作
         }
 
     }
