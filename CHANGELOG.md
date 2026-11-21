@@ -7,6 +7,10 @@
 版本号要和 Properties\AssemblyInfo.cs 里的 AssemblyInformationalVersion 一致，build.ps1 会检查。
 -->
 
+## 1.0.1 - 2026-11-21
+- 测试版本：用于验证自动更新流程
+- 升级后首次启动 AutoCAD 会弹出本次更新内容
+
 ## 1.0.0 - 2026-11-21
 - 首个正式版本
 - 图库管理器：块入库、分类与标签、拖放插入、配套图层样板、增强清理
