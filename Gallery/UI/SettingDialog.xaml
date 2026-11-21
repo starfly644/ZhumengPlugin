@@ -1,0 +1,100 @@
+<Window x:Class="AutoCAD_CSharp_plug_in.Gallery.UI.SettingDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="图库设置" Width="720" Height="600" MinWidth="600" MinHeight="480"
+        ShowInTaskbar="False" FontSize="12">
+    <Window.Resources>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="确定" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,8,0" />
+            <Button Content="取消" Width="80" IsCancel="True" />
+        </StackPanel>
+
+        <GroupBox DockPanel.Dock="Top" Header="常规" Padding="6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Text="图库路径" Style="{StaticResource Label}" />
+                <TextBox Grid.Column="1" Text="{Binding LibraryRoot}" />
+                <Button Grid.Column="2" Content="浏览..." Margin="6,3,0,3" Padding="8,0" Click="OnBrowseRoot" />
+
+                <TextBlock Grid.Row="1" Text="图层样板" Style="{StaticResource Label}" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding LayerTemplatePath}" ToolTip="DWG 或 DWT 文件，用于一键加载图层" />
+                <Button Grid.Row="1" Grid.Column="2" Content="浏览..." Margin="6,3,0,3" Padding="8,0" Click="OnBrowseTemplate" />
+
+                <TextBlock Grid.Row="2" Text="创建人" Style="{StaticResource Label}" />
+                <TextBox Grid.Row="2" Grid.Column="1" Width="160" HorizontalAlignment="Left" Text="{Binding Creator}" />
+
+                <TextBlock Grid.Row="3" Text="插入" Style="{StaticResource Label}" />
+                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
+                    <CheckBox Content="默认炸开" IsChecked="{Binding ExplodeByDefault}" Margin="0,0,16,0" />
+                    <CheckBox Content="自动设置 ByLayer（块内图元归 0 层）" IsChecked="{Binding ForceByLayer}" />
+                </StackPanel>
+
+                <TextBlock Grid.Row="4" Text="图纸比例" Style="{StaticResource Label}" />
+                <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,3">
+                    <ComboBox Width="190" SelectedIndex="{Binding ScaleModeIndex}">
+                        <ComboBoxItem Content="不乘图纸比例" />
+                        <ComboBoxItem Content="使用手动比例" />
+                        <ComboBoxItem Content="使用注释比例 CANNOSCALE" />
+                    </ComboBox>
+                    <TextBlock Text="手动比例" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    <TextBox Width="60" Text="{Binding ManualDrawingScale}" />
+                    <TextBlock Text="生效前缀" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    <TextBox Width="120" Text="{Binding DrawingScalePrefixesText}" ToolTip="只有这些一级分类前缀的图块会乘图纸比例，例如 ST（图例），多个用逗号分隔" />
+                </StackPanel>
+
+                <TextBlock Grid.Row="5" Text="最近使用" Style="{StaticResource Label}" />
+                <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal">
+                    <TextBox Width="60" Text="{Binding RecentLimit}" />
+                    <TextBlock Text="条" VerticalAlignment="Center" Margin="4,0" />
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <GroupBox Header="图层映射表（前缀兜底 + 创建图层时的颜色 / 线型）" Padding="6" Margin="0,8,0,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Content="添加" Width="70" Click="OnAddRule" Margin="0,0,6,0" />
+                    <Button Content="删除选中" Width="70" Click="OnRemoveRule" Margin="0,0,6,0" />
+                    <Button Content="恢复默认" Width="70" Click="OnResetRules" />
+                    <TextBlock Foreground="#888" VerticalAlignment="Center" Margin="12,0,0,0"
+                               Text="插入优先级：图块图层 → 分类默认图层 → 此表中前缀对应的图层" />
+                </StackPanel>
+                <DataGrid x:Name="RulesGrid" ItemsSource="{Binding LayerRules}" AutoGenerateColumns="False"
+                          CanUserAddRows="False" HeadersVisibility="Column" SelectionMode="Extended">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="前缀" Binding="{Binding Prefix}" Width="60" />
+                        <DataGridTextColumn Header="图层名" Binding="{Binding LayerName}" Width="*" />
+                        <DataGridTextColumn Header="颜色号" Binding="{Binding ColorIndex}" Width="60" />
+                        <DataGridTextColumn Header="线型" Binding="{Binding Linetype}" Width="110" />
+                        <DataGridTextColumn Header="说明" Binding="{Binding Description}" Width="140" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </GroupBox>
+    </DockPanel>
+</Window>

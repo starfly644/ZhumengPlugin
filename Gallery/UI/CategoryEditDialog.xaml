@@ -1,0 +1,54 @@
+<Window x:Class="AutoCAD_CSharp_plug_in.Gallery.UI.CategoryEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="分类" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" FontSize="12">
+    <Window.Resources>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="12">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="70" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Text="上级分类" Style="{StaticResource Label}" />
+            <ComboBox Grid.Column="1" x:Name="ParentCombo" Margin="0,3" DisplayMemberPath="Text"
+                      SelectedValuePath="Id" SelectionChanged="OnParentChanged" />
+
+            <TextBlock Grid.Row="1" Text="名称" Style="{StaticResource Label}" />
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="NameBox" />
+
+            <TextBlock Grid.Row="2" Text="图层前缀" Style="{StaticResource Label}" />
+            <TextBox Grid.Row="2" Grid.Column="1" x:Name="PrefixBox" Width="80" HorizontalAlignment="Left"
+                     ToolTip="仅一级分类需要，例如 AR / QT / YG / EMP；子分类继承上级前缀" />
+
+            <TextBlock Grid.Row="3" Text="默认图层" Style="{StaticResource Label}" />
+            <ComboBox Grid.Row="3" Grid.Column="1" x:Name="LayerCombo" IsEditable="True" Margin="0,3"
+                      ToolTip="留空则继承上级分类的默认图层" />
+
+            <TextBlock Grid.Row="4" Text="排序" Style="{StaticResource Label}" />
+            <TextBox Grid.Row="4" Grid.Column="1" x:Name="SortBox" Width="80" HorizontalAlignment="Left" />
+        </Grid>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="确定" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,8,0" />
+            <Button Content="取消" Width="80" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -1,0 +1,89 @@
+<Window x:Class="AutoCAD_CSharp_plug_in.Gallery.UI.BlockEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="图块信息" Width="620" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" FontSize="12">
+    <Window.Resources>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Margin" Value="0,3" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="确定" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,8,0" />
+            <Button Content="取消" Width="80" IsCancel="True" />
+        </StackPanel>
+
+        <Border DockPanel.Dock="Left" Width="180" Height="180" Margin="0,0,12,0" VerticalAlignment="Top"
+                BorderBrush="#CCC" BorderThickness="1" Background="White">
+            <Grid>
+                <Image x:Name="PreviewImage" Stretch="Uniform" />
+                <TextBlock x:Name="NoPreviewText" Text="无预览" Foreground="#999"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="70" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="名称" Style="{StaticResource Label}" />
+            <TextBox Grid.Row="0" Grid.Column="1" x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+
+            <TextBlock Grid.Row="1" Text="分类" Style="{StaticResource Label}" />
+            <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CategoryCombo"
+                      DisplayMemberPath="Text" SelectedValuePath="Id" SelectedValue="{Binding CategoryId}" />
+
+            <TextBlock Grid.Row="2" Text="默认图层" Style="{StaticResource Label}" />
+            <ComboBox Grid.Row="2" Grid.Column="1" x:Name="LayerCombo" IsEditable="True"
+                      Text="{Binding LayerTemplate, UpdateSourceTrigger=PropertyChanged}"
+                      ToolTip="留空则使用分类的默认图层" />
+
+            <TextBlock Grid.Row="3" Text="标签" Style="{StaticResource Label}" />
+            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding TagsText}" ToolTip="多个标签用逗号或空格分隔" />
+
+            <TextBlock Grid.Row="4" Text="预设比例" Style="{StaticResource Label}" />
+            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+                <TextBox Width="80" Text="{Binding InsertScale}" />
+                <CheckBox Content="默认炸开插入" IsChecked="{Binding ExplodeDefault}" VerticalAlignment="Center" Margin="16,0,0,0" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="5" Text="版本" Style="{StaticResource Label}" />
+            <TextBox Grid.Row="5" Grid.Column="1" Width="80" HorizontalAlignment="Left" Text="{Binding Version}" />
+
+            <TextBlock Grid.Row="6" Text="关联规范" Style="{StaticResource Label}" />
+            <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding SpecRef}" ToolTip="关联的图纸规范编号或名称" />
+
+            <TextBlock Grid.Row="7" Text="备注" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,6,6,0" />
+            <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding Remark}" Height="60"
+                     TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+
+            <TextBlock Grid.Row="8" Grid.Column="1" Foreground="#888" Margin="0,4,0,0">
+                <Run Text="创建人：" /><Run Text="{Binding Creator, Mode=OneWay}" />
+            </TextBlock>
+        </Grid>
+    </DockPanel>
+</Window>
