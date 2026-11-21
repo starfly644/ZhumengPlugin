@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Autodesk.AutoCAD.Geometry;
 using AutoCAD_CSharp_plug_in.Gallery.CadAdapter;
 using AutoCAD_CSharp_plug_in.Gallery.Data;
 using AutoCAD_CSharp_plug_in.Gallery.GalleryCore;
@@ -42,6 +43,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
             EditCommand = new RelayCommand(Edit, () => SelectedItem != null);
             RenameCommand = new RelayCommand(Rename, () => SelectedItem != null);
             DeleteCommand = new RelayCommand(Delete, () => SelectedItem != null);
+            BatchEditCommand = new RelayCommand(BatchEdit, () => SelectedCount > 0);
             ToggleFavoriteCommand = new RelayCommand(ToggleFavorite, () => SelectedItem != null);
             SaveInfoCommand = new RelayCommand(SaveInfo, () => SelectedItem != null && SelectedItem.IsDirty);
             RevertInfoCommand = new RelayCommand(RevertInfo, () => SelectedItem != null && SelectedItem.IsDirty);
@@ -82,6 +84,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
             {
                 if (!SetField(ref _selectedItem, value)) return;
                 OnPropertyChanged(nameof(HasSelection));
+                RaiseSelectionCount();
                 if (value != null) ExplodeOnInsert = value.ExplodeDefault || GalleryContext.Config.ExplodeByDefault;
             }
         }
@@ -151,6 +154,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
         public ICommand EditCommand { get; }
         public ICommand RenameCommand { get; }
         public ICommand DeleteCommand { get; }
+        public ICommand BatchEditCommand { get; }
         public ICommand ToggleFavoriteCommand { get; }
         public ICommand SaveInfoCommand { get; }
         public ICommand RevertInfoCommand { get; }
@@ -163,7 +167,34 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
         public ICommand DeleteCategoryCommand { get; }
 
         /// <summary>由视图在多选变化时调用</summary>
-        public void SetSelectedItems(IEnumerable<BlockItemViewModel> items) => _selectedItems = items.ToList();
+        public void SetSelectedItems(IEnumerable<BlockItemViewModel> items)
+        {
+            _selectedItems = items.ToList();
+            RaiseSelectionCount();
+        }
+
+        private void RaiseSelectionCount()
+        {
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(IsMultiSelect));
+            OnPropertyChanged(nameof(MultiSelectText));
+            OnPropertyChanged(nameof(BatchEditText));
+        }
+
+        public int SelectedCount => _selectedItems.Count > 0 ? _selectedItems.Count : (SelectedItem != null ? 1 : 0);
+        public bool IsMultiSelect => SelectedCount > 1;
+        public string MultiSelectText => $"已选 {SelectedCount} 个图块，下方显示的是当前项；要同时修改全部选中项，请用“批量编辑”。";
+        public string BatchEditText => SelectedCount > 1 ? $"批量编辑 ({SelectedCount})" : "批量编辑";
+
+        /// <summary>拖动时要带出的图块：按下的图块在多选集合中则带出全部选中项，否则只带它自己</summary>
+        public List<string> GetDragIds(BlockItemViewModel pressed)
+        {
+            if (pressed != null && _selectedItems.Contains(pressed) && _selectedItems.Count > 1)
+                return _selectedItems.Select(i => i.Id).ToList();
+            return pressed == null ? new List<string>() : new List<string> { pressed.Id };
+        }
+
+        public BlockItem FindLoadedItem(string id) => Items.FirstOrDefault(i => i.Id == id)?.Model;
 
         private List<BlockItem> SelectionOrCurrent()
         {
@@ -293,6 +324,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
 
                 SelectedItem = Items.FirstOrDefault(i => i.Id == selectedId);
                 _selectedItems = SelectedItem == null ? new List<BlockItemViewModel>() : new List<BlockItemViewModel> { SelectedItem };
+                RaiseSelectionCount();
                 StatusText = $"{node?.Title ?? "全部图块"}：共 {Items.Count} 个图块";
             });
         }
@@ -308,6 +340,31 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
             CadContext.RunInCommandContext(doc =>
             {
                 if (GalleryContext.Insert.Insert(doc, vm.Model, options) && SelectedNode?.Kind == CategoryNodeKind.Recent)
+                    _dispatcher.BeginInvoke(new Action(Refresh));
+            });
+        }
+
+        /// <summary>拖入绘图区：从落点开始依次横向排开插入，间距为块宽的 1.2 倍</summary>
+        public void InsertAt(IList<string> ids, Point3d positionWcs)
+        {
+            List<BlockItem> blocks = ids.Select(id => FindLoadedItem(id) ?? GalleryContext.Repository.GetBlock(id))
+                                        .Where(b => b != null).ToList();
+            if (blocks.Count == 0) return;
+
+            bool explode = ExplodeOnInsert, byLayer = ForceByLayer;
+            CadContext.RunInCommandContext(doc =>
+            {
+                Vector3d xAxis = doc.Editor.CurrentUserCoordinateSystem.CoordinateSystem3d.Xaxis;
+                Point3d pt = positionWcs;
+                bool any = false;
+                foreach (BlockItem b in blocks)
+                {
+                    var options = new InsertOptions { Explode = explode, ForceByLayer = byLayer, Position = pt };
+                    if (!GalleryContext.Insert.Insert(doc, b, options)) continue;
+                    any = true;
+                    pt += xAxis * (options.PlacedWidth * 1.2);
+                }
+                if (any && SelectedNode?.Kind == CategoryNodeKind.Recent)
                     _dispatcher.BeginInvoke(new Action(Refresh));
             });
         }
@@ -402,6 +459,66 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
                 foreach (BlockItem b in targets) GalleryContext.Store.Delete(b);
             });
             GalleryContext.NotifyChanged();
+        }
+
+        private void BatchEdit()
+        {
+            List<BlockItem> targets = SelectionOrCurrent();
+            if (targets.Count == 0) return;
+
+            BlockItemViewModel current = SelectedItem;
+            if (current != null && current.IsDirty)
+            {
+                bool? save = DialogHelper.YesNoCancel(
+                    $"“{current.Name}”在信息面板中有未保存的修改。\n\n是 —— 先保存再批量编辑\n否 —— 放弃这些修改");
+                if (save == null) return;
+                if (save.Value)
+                {
+                    SaveInfo();
+                    if (current.IsDirty) return;
+                }
+                else
+                {
+                    RevertInfo();
+                }
+            }
+
+            BatchEditSpec spec = BatchEditDialog.Show(targets.Count);
+            if (spec == null) return;
+
+            int n = 0;
+            if (DialogHelper.Try(() => n = GalleryContext.Store.BatchUpdate(targets.Select(t => t.Id), spec)))
+            {
+                GalleryContext.NotifyChanged();
+                StatusText = $"已批量修改 {n} 个图块";
+            }
+        }
+
+        /// <summary>拖放到分类节点：把图块移到该分类，已经在该分类的跳过</summary>
+        public void MoveToCategory(IList<string> ids, int categoryId)
+        {
+            List<string> moving = ids.Where(id => FindLoadedItem(id)?.CategoryId != categoryId).ToList();
+            if (moving.Count == 0) return;
+
+            int n = 0;
+            if (DialogHelper.Try(() => n = GalleryContext.Store.BatchUpdate(moving, new BatchEditSpec { CategoryId = categoryId })))
+            {
+                GalleryContext.NotifyChanged();
+                StatusText = $"已将 {n} 个图块移到 {GalleryContext.Index.GetPath(categoryId)}";
+            }
+        }
+
+        /// <summary>拖放到收藏夹节点</summary>
+        public void AddFavorites(IList<string> ids)
+        {
+            if (!DialogHelper.Try(() =>
+            {
+                foreach (string id in ids) GalleryContext.Repository.SetFavorite(id, true);
+            })) return;
+
+            if (SelectedNode?.Kind == CategoryNodeKind.Favorites) Refresh();
+            else foreach (BlockItemViewModel vm in Items.Where(i => ids.Contains(i.Id))) vm.IsFavorite = true;
+            StatusText = $"已将 {ids.Count} 个图块加入收藏夹";
         }
 
         private void ToggleFavorite()

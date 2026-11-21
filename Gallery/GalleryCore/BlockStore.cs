@@ -91,6 +91,26 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryCore
 
         public void Update(BlockItem item) => _repo.UpdateBlock(item);
 
+        /// <summary>
+        /// 批量修改：按 Id 从库中重新读取（不带界面上未保存的修改），套用 spec 后在一个事务里保存。
+        /// 返回实际修改的数量（已被删除的图块会跳过）。
+        /// </summary>
+        public int BatchUpdate(IEnumerable<string> ids, BatchEditSpec spec)
+        {
+            if (spec == null || spec.IsEmpty) return 0;
+
+            var items = new List<BlockItem>();
+            foreach (string id in ids.Distinct())
+            {
+                BlockItem item = _repo.GetBlock(id);
+                if (item == null) continue;
+                spec.Apply(item);
+                items.Add(item);
+            }
+            _repo.UpdateBlocks(items);
+            return items.Count;
+        }
+
         public void UpdateThumbnail(BlockItem item, BitmapSource thumbnail)
         {
             WriteThumbnail(item, thumbnail);

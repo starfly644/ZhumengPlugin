@@ -15,6 +15,12 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryCore
     {
         public bool Explode { get; set; }
         public bool ForceByLayer { get; set; } = true;
+
+        /// <summary>插入点（WCS）。有值时不再拖动放置、不询问旋转角，直接插在此处</summary>
+        public Point3d? Position { get; set; }
+
+        /// <summary>插入后图块沿 UCS X 方向的宽度，供连续插入时排开使用</summary>
+        public double PlacedWidth { get; internal set; }
     }
 
     /// <summary>从图库插入图块：导入定义 → 套用图层规则 → Jig 放置 → 可选炸开</summary>
@@ -68,29 +74,37 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryCore
                 if (options.ForceByLayer) CadBlockHelper.SetByLayer(br);
                 br.TransformBy(ucs);
 
-                var jig = new BlockPlaceJig(br);
-                PromptResult placed = ed.Drag(jig);
-                if (placed.Status != PromptStatus.OK)
+                if (options.Position.HasValue)
                 {
-                    br.Dispose();
-                    ed.WriteMessage("\n已取消");
-                    return false;
+                    br.Position = options.Position.Value;
                 }
+                else
+                {
+                    var jig = new BlockPlaceJig(br);
+                    PromptResult placed = ed.Drag(jig);
+                    if (placed.Status != PromptStatus.OK)
+                    {
+                        br.Dispose();
+                        ed.WriteMessage("\n已取消");
+                        return false;
+                    }
 
-                double angle = PromptRotation(ed, br.Position, ucs);
-                if (double.IsNaN(angle))
-                {
-                    br.Dispose();
-                    ed.WriteMessage("\n已取消");
-                    return false;
+                    double angle = PromptRotation(ed, br.Position, ucs);
+                    if (double.IsNaN(angle))
+                    {
+                        br.Dispose();
+                        ed.WriteMessage("\n已取消");
+                        return false;
+                    }
+                    if (Math.Abs(angle) > 1e-12)
+                        br.TransformBy(Matrix3d.Rotation(angle, ucs.CoordinateSystem3d.Zaxis, br.Position));
                 }
-                if (Math.Abs(angle) > 1e-12)
-                    br.TransformBy(Matrix3d.Rotation(angle, ucs.CoordinateSystem3d.Zaxis, br.Position));
 
                 var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
                 space.AppendEntity(br);
                 tr.AddNewlyCreatedDBObject(br, true);
                 CadBlockHelper.AddAttributes(tr, br, (BlockTableRecord)tr.GetObject(defId, OpenMode.ForRead));
+                options.PlacedWidth = MeasureWidth(br, ucs);
 
                 if (options.Explode) ExplodeInPlace(tr, space, br, layerName, options.ForceByLayer);
 
@@ -173,6 +187,20 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryCore
             if (res.Status == PromptStatus.OK) return res.Value;
             if (res.Status == PromptStatus.None) return 0;
             return double.NaN;
+        }
+
+        private static double MeasureWidth(Entity ent, Matrix3d ucs)
+        {
+            try
+            {
+                Extents3d ext = ent.GeometricExtents;
+                ext.TransformBy(ucs.Inverse());
+                return ext.MaxPoint.X - ext.MinPoint.X;
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                return 0;
+            }
         }
 
         private static void ExplodeInPlace(Transaction tr, BlockTableRecord space, BlockReference br, string layerName, bool byLayer)

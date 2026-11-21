@@ -295,23 +295,38 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryDb
             }
         }
 
-        public void UpdateBlock(BlockItem item)
+        public void UpdateBlock(BlockItem item) => UpdateBlocks(new List<BlockItem> { item });
+
+        public void UpdateBlocks(IList<BlockItem> items)
         {
-            item.UpdatedAt = DateTime.Now;
+            if (items == null || items.Count == 0) return;
+
+            DateTime now = DateTime.Now;
             using (SQLiteConnection conn = Open())
             using (SQLiteTransaction tx = conn.BeginTransaction())
             {
-                using (SQLiteCommand cmd = Cmd(conn,
-                    "UPDATE blocks SET name=@name, category_id=@cat, dwg_path=@dwg, thumb_path=@thumb, layer_template=@layer, " +
-                    "insert_scale=@scale, explode_default=@explode, remark=@remark, version=@ver, creator=@creator, " +
-                    "spec_ref=@spec, units=@units, created_at=@created, updated_at=@updated WHERE id=@id",
-                    BlockParams(item)))
+                foreach (BlockItem item in items)
                 {
-                    cmd.ExecuteNonQuery();
+                    item.UpdatedAt = now;
+                    UpdateBlockCore(conn, item);
                 }
-                ReplaceTags(conn, item);
+                PruneUnusedTags(conn);
                 tx.Commit();
             }
+        }
+
+        private static void UpdateBlockCore(SQLiteConnection conn, BlockItem item)
+        {
+            using (SQLiteCommand cmd = Cmd(conn,
+                "UPDATE blocks SET name=@name, category_id=@cat, dwg_path=@dwg, thumb_path=@thumb, layer_template=@layer, " +
+                "insert_scale=@scale, explode_default=@explode, remark=@remark, version=@ver, creator=@creator, " +
+                "spec_ref=@spec, units=@units, created_at=@created, updated_at=@updated WHERE id=@id",
+                BlockParams(item)))
+            {
+                if (cmd.ExecuteNonQuery() == 0)
+                    throw new InvalidOperationException($"图块“{item.Name}”已不存在，可能已被删除。");
+            }
+            ReplaceTags(conn, item);
         }
 
         private static object[] BlockParams(BlockItem i) => new object[]
@@ -338,7 +353,10 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryDb
                     cmd.ExecuteNonQuery();
                 }
             }
+        }
 
+        private static void PruneUnusedTags(SQLiteConnection conn)
+        {
             using (SQLiteCommand cmd = Cmd(conn, "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM block_tags)"))
                 cmd.ExecuteNonQuery();
         }
@@ -350,8 +368,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryDb
             {
                 using (SQLiteCommand cmd = Cmd(conn, "DELETE FROM blocks WHERE id=@id", "@id", id))
                     cmd.ExecuteNonQuery();
-                using (SQLiteCommand cmd = Cmd(conn, "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM block_tags)"))
-                    cmd.ExecuteNonQuery();
+                PruneUnusedTags(conn);
                 tx.Commit();
             }
         }

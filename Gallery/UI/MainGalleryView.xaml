@@ -25,6 +25,7 @@
             <MenuItem Header="插入" Command="{Binding InsertCommand}" FontWeight="Bold" />
             <Separator />
             <MenuItem Header="编辑信息..." Command="{Binding EditCommand}" />
+            <MenuItem Header="批量编辑..." Command="{Binding BatchEditCommand}" />
             <MenuItem Header="重命名..." Command="{Binding RenameCommand}" />
             <MenuItem Header="收藏 / 取消收藏" Command="{Binding ToggleFavoriteCommand}" />
             <MenuItem Header="重新生成缩略图" Command="{Binding GenerateThumbnailsCommand}" />
@@ -83,7 +84,15 @@
                         <Button Content="保存" Command="{Binding SaveInfoCommand}" Padding="12,2" />
                         <Button Content="撤销" Command="{Binding RevertInfoCommand}" Padding="12,2" />
                     </StackPanel>
+                    <Button Content="{Binding BatchEditText}" Command="{Binding BatchEditCommand}"
+                            ToolTip="同时修改所有选中图块的分类、图层、标签、比例、版本、关联规范" />
                 </StackPanel>
+
+                <Border DockPanel.Dock="Top" Background="#FFF6E0" BorderBrush="#F0C36D" BorderThickness="1"
+                        Padding="6,2" Margin="0,0,0,4"
+                        Visibility="{Binding IsMultiSelect, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding MultiSelectText}" Foreground="#8A5A00" TextWrapping="Wrap" />
+                </Border>
 
                 <Grid DataContext="{Binding SelectedItem}">
                     <Grid.ColumnDefinitions>
@@ -137,7 +146,8 @@
 
             <TreeView x:Name="CategoryTree" ItemsSource="{Binding Nodes}" BorderThickness="0" Padding="2,4"
                       SelectedItemChanged="OnTreeSelectionChanged"
-                      PreviewMouseRightButtonDown="OnTreeRightButtonDown">
+                      PreviewMouseRightButtonDown="OnTreeRightButtonDown"
+                      AllowDrop="True" DragOver="OnTreeDragOver" DragLeave="OnTreeDragLeave" Drop="OnTreeDrop">
                 <TreeView.ItemContainerStyle>
                     <Style TargetType="TreeViewItem">
                         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -147,10 +157,18 @@
                 </TreeView.ItemContainerStyle>
                 <TreeView.ItemTemplate>
                     <HierarchicalDataTemplate DataType="{x:Type vm:CategoryNodeViewModel}" ItemsSource="{Binding Children}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Icon}" Foreground="#C08A2B" Width="16" />
-                            <TextBlock Text="{Binding Title}" />
-                        </StackPanel>
+                        <Border x:Name="NodeBorder" Padding="2,0" CornerRadius="2" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Icon}" Foreground="#C08A2B" Width="16" />
+                                <TextBlock Text="{Binding Title}" />
+                            </StackPanel>
+                        </Border>
+                        <HierarchicalDataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                <Setter TargetName="NodeBorder" Property="Background" Value="#D6E8FF" />
+                                <Setter TargetName="NodeBorder" Property="BorderBrush" Value="#3A7BD5" />
+                            </DataTrigger>
+                        </HierarchicalDataTemplate.Triggers>
                     </HierarchicalDataTemplate>
                 </TreeView.ItemTemplate>
                 <TreeView.ContextMenu>
@@ -173,7 +191,9 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          Visibility="{Binding IsThumbnailView, Converter={StaticResource BoolToVis}}"
                          ContextMenu="{StaticResource ItemMenu}"
-                         SelectionChanged="OnItemsSelectionChanged" MouseDoubleClick="OnItemDoubleClick">
+                         SelectionChanged="OnItemsSelectionChanged" MouseDoubleClick="OnItemDoubleClick"
+                         PreviewMouseLeftButtonDown="OnItemsMouseDown" PreviewMouseMove="OnItemsMouseMove"
+                         PreviewMouseLeftButtonUp="OnItemsMouseUp">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
@@ -203,7 +223,9 @@
                           GridLinesVisibility="Horizontal" BorderThickness="0"
                           Visibility="{Binding IsListView, Converter={StaticResource BoolToVis}}"
                           ContextMenu="{StaticResource ItemMenu}"
-                          SelectionChanged="OnItemsSelectionChanged" MouseDoubleClick="OnItemDoubleClick">
+                          SelectionChanged="OnItemsSelectionChanged" MouseDoubleClick="OnItemDoubleClick"
+                          PreviewMouseLeftButtonDown="OnItemsMouseDown" PreviewMouseMove="OnItemsMouseMove"
+                          PreviewMouseLeftButtonUp="OnItemsMouseUp">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="" Width="40">
                             <DataGridTemplateColumn.CellTemplate>

@@ -24,6 +24,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryDb
         IList<BlockItem> Search(BlockQuery query);
         void AddBlock(BlockItem item);
         void UpdateBlock(BlockItem item);
+
+        /// <summary>在一个事务中更新多个图块，任一失败则全部回滚</summary>
+        void UpdateBlocks(IList<BlockItem> items);
         void DeleteBlock(string id);
 
         IList<string> GetAllTags();
