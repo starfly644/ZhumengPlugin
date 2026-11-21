@@ -94,12 +94,18 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Data
             yield return new Template("NO", "不打印");
         }
 
-        /// <summary>NEW（新建布置）与 LAY（图纸图框）状态下各分组的颜色</summary>
+        /// <summary>各分组的颜色（与状态无关）</summary>
         private static readonly Dictionary<string, short> GroupColors = new Dictionary<string, short>
         {
-            { "WT", 7 }, { "DO", 4 }, { "GA", 6 }, { "BA", 5 }, { "FF", 3 }, { "DE", 82 }, { "PS", 140 },
-            { "JS", 150 }, { "XT", 30 }, { "EL", 210 }, { "IT", 170 }, { "LM", 2 }, { "AC", 130 },
-            { "TK", 7 }, { "BZ", 3 }, { "WZ", 2 }, { "NO", 253 },
+            { "WT", 4 }, { "DO", 1 }, { "GA", 251 }, { "BA", 1 }, { "FF", 2 }, { "DE", 1 }, { "PS", 251 },
+            { "JS", 251 }, { "XT", 251 }, { "EL", 251 }, { "IT", 251 }, { "LM", 251 }, { "AC", 251 },
+            { "TK", 251 }, { "BZ", 44 }, { "WZ", 44 }, { "NO", 250 },
+        };
+
+        /// <summary>与所在分组颜色不同的构件</summary>
+        private static readonly Dictionary<string, short> ComponentColors = new Dictionary<string, short>
+        {
+            { "完成面", 3 },
         };
 
         /// <summary>填充层（TC 后缀）在所有状态下统一使用的颜色</summary>
@@ -174,20 +180,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Data
         private static LayerSpec CreateSpec(LayerStandard std, LayerNameParts p)
         {
             var spec = new LayerSpec { Name = p.Compose() };
-            switch (p.Status)
-            {
-                case "EXST":
-                    spec.ColorIndex = 8;
-                    break;
-                case "DEM":
-                    spec.ColorIndex = 1;
-                    spec.Linetype = "DASHED";
-                    break;
-                default:
-                    spec.ColorIndex = GroupColors.TryGetValue(p.Group, out short c) ? c : (short)7;
-                    break;
-            }
             if (p.Suffix == "TC") spec.ColorIndex = FillColor;
+            else if (ComponentColors.TryGetValue(p.Component, out short cc)) spec.ColorIndex = cc;
+            else spec.ColorIndex = GroupColors.TryGetValue(p.Group, out short gc) ? gc : (short)7;
             if (NonPlotLayers.Contains(spec.Name)) spec.Plottable = false;
 
             string suffixText = null;
