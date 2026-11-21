@@ -17,6 +17,22 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Cad
         public string SkippedCurrent { get; set; }
     }
 
+    public class LayerDeleteCheck
+    {
+        /// <summary>要删除的图层中上面有对象的</summary>
+        public List<string> WithObjects { get; set; } = new List<string>();
+        /// <summary>要删除的图层中包含当前图层时为其名称</summary>
+        public string Current { get; set; }
+    }
+
+    public class LayerDeleteResult
+    {
+        public int Deleted { get; set; }
+        public int MovedObjects { get; set; }
+        /// <summary>未删除的图层名及原因</summary>
+        public List<KeyValuePair<string, string>> Skipped { get; } = new List<KeyValuePair<string, string>>();
+    }
+
     /// <summary>
     /// 图层读写。面板处于应用程序上下文，修改都通过 CadContext.RunLocked 加锁执行；
     /// 只有需要选择对象的 SetCurrentByPick 走命令上下文。
@@ -266,6 +282,159 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Cad
                     ed.WriteMessage($"\n[图层] 当前图层：{ent.Layer}");
                 }
             });
+        }
+
+        // ---------------------------------------------------------------- 删除
+
+        /// <summary>删除前的检查：哪些图层上有对象、是否包含当前图层</summary>
+        public static LayerDeleteCheck CheckDelete(IEnumerable<ObjectId> ids)
+        {
+            return CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                var check = new LayerDeleteCheck();
+                using (Transaction tr = db.TransactionManager.StartOpenCloseTransaction())
+                {
+                    Dictionary<ObjectId, string> candidates = DeleteCandidates(tr, db, ids, null);
+                    HashSet<ObjectId> used = LayersWithEntities(tr, db, new HashSet<ObjectId>(candidates.Keys));
+                    check.WithObjects = candidates.Where(kv => used.Contains(kv.Key)).Select(kv => kv.Value).ToList();
+                    if (candidates.TryGetValue(db.Clayer, out string current)) check.Current = current;
+                    tr.Commit();
+                }
+                return check;
+            });
+        }
+
+        /// <summary>
+        /// 删除图层。mergeTo 不为空时先把这些图层上的对象（含块定义内、属性）移到该图层；
+        /// newCurrent 不为空且要删除当前图层时，先切换当前图层。
+        /// 仍被引用的图层由 Database.Purge 判断后跳过，并用 LayerReferenceFinder 查出引用者作为原因。
+        /// </summary>
+        public static LayerDeleteResult Delete(IEnumerable<ObjectId> ids, ObjectId mergeTo, ObjectId newCurrent)
+        {
+            var result = new LayerDeleteResult();
+            CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                Dictionary<ObjectId, string> candidates;
+
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    candidates = DeleteCandidates(tr, db, ids, result.Skipped);
+                    candidates.Remove(mergeTo);
+                    candidates.Remove(newCurrent);
+
+                    if (candidates.TryGetValue(db.Clayer, out string current))
+                    {
+                        if (newCurrent.IsNull || newCurrent.IsErased)
+                        {
+                            result.Skipped.Add(new KeyValuePair<string, string>(current, "当前图层"));
+                            candidates.Remove(db.Clayer);
+                        }
+                        else
+                        {
+                            MakeCurrent(tr, db, newCurrent);
+                        }
+                    }
+
+                    if (!mergeTo.IsNull && !mergeTo.IsErased && candidates.Count > 0)
+                        result.MovedObjects = MoveEntities(tr, db, new HashSet<ObjectId>(candidates.Keys), mergeTo);
+                    tr.Commit();
+                }
+
+                var blocked = new Dictionary<ObjectId, string>();
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    var purgeable = new ObjectIdCollection(candidates.Keys.ToArray());
+                    db.Purge(purgeable);
+                    foreach (KeyValuePair<ObjectId, string> kv in candidates)
+                    {
+                        if (!purgeable.Contains(kv.Key))
+                        {
+                            blocked.Add(kv.Key, kv.Value);
+                            continue;
+                        }
+                        tr.GetObject(kv.Key, OpenMode.ForWrite).Erase();
+                        result.Deleted++;
+                    }
+                    tr.Commit();
+                }
+
+                if (blocked.Count > 0)
+                {
+                    Dictionary<ObjectId, List<LayerReference>> refs = LayerReferenceFinder.Find(db, blocked.Keys);
+                    foreach (KeyValuePair<ObjectId, string> kv in blocked)
+                        result.Skipped.Add(new KeyValuePair<string, string>(kv.Value, LayerReferenceFinder.BlockReason(refs[kv.Key])));
+                }
+
+                if (result.MovedObjects > 0) doc.Editor.Regen();
+            });
+            return result;
+        }
+
+        /// <summary>可以删除的图层（id → 名称）；系统图层、外部参照图层记入 skipped</summary>
+        private static Dictionary<ObjectId, string> DeleteCandidates(Transaction tr, Database db, IEnumerable<ObjectId> ids,
+                                                                     List<KeyValuePair<string, string>> skipped)
+        {
+            var candidates = new Dictionary<ObjectId, string>();
+            foreach (ObjectId id in ids.Distinct())
+            {
+                if (id.IsNull || id.IsErased || id.Database != db) continue;
+                var layer = (LayerTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                string reason = LayerStandard.IsSystemLayer(layer.Name) ? "系统图层" : layer.IsDependent ? "外部参照图层" : null;
+                if (reason == null) candidates[id] = layer.Name;
+                else skipped?.Add(new KeyValuePair<string, string>(layer.Name, reason));
+            }
+            return candidates;
+        }
+
+        private static readonly Autodesk.AutoCAD.Runtime.RXClass BlockReferenceClass =
+            Autodesk.AutoCAD.Runtime.RXObject.GetClass(typeof(BlockReference));
+
+        /// <summary>遍历模型空间、布局和所有块定义（外部参照除外）中的图元，包括块参照上的属性</summary>
+        private static IEnumerable<ObjectId> AllEntityIds(Transaction tr, Database db)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            foreach (ObjectId btrId in bt)
+            {
+                var btr = (BlockTableRecord)tr.GetObject(btrId, OpenMode.ForRead);
+                if (btr.IsFromExternalReference || btr.IsDependent) continue;
+                foreach (ObjectId id in btr)
+                {
+                    yield return id;
+                    if (id.ObjectClass.IsDerivedFrom(BlockReferenceClass))
+                    {
+                        var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
+                        foreach (ObjectId attId in br.AttributeCollection) yield return attId;
+                    }
+                }
+            }
+        }
+
+        private static HashSet<ObjectId> LayersWithEntities(Transaction tr, Database db, HashSet<ObjectId> layers)
+        {
+            var used = new HashSet<ObjectId>();
+            if (layers.Count == 0) return used;
+            foreach (ObjectId id in AllEntityIds(tr, db))
+            {
+                if (tr.GetObject(id, OpenMode.ForRead) is Entity ent && layers.Contains(ent.LayerId)) used.Add(ent.LayerId);
+                if (used.Count == layers.Count) break;
+            }
+            return used;
+        }
+
+        private static int MoveEntities(Transaction tr, Database db, HashSet<ObjectId> fromLayers, ObjectId target)
+        {
+            int n = 0;
+            foreach (ObjectId id in AllEntityIds(tr, db).ToList())
+            {
+                if (!(tr.GetObject(id, OpenMode.ForRead) is Entity ent) || !fromLayers.Contains(ent.LayerId)) continue;
+                // 锁定图层上的对象也要能改，强制打开
+                ent = (Entity)tr.GetObject(id, OpenMode.ForWrite, false, true);
+                ent.LayerId = target;
+                n++;
+            }
+            return n;
         }
 
         /// <summary>按 旧名→新名 改图纸中的图层名；新名已存在的跳过，返回改名数量和被跳过的旧名</summary>

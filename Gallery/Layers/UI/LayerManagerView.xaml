@@ -71,6 +71,9 @@
             <MenuItem Header="透明度..." Command="{Binding BatchCommand}" CommandParameter="transparency" />
             <MenuItem Header="说明..." Command="{Binding BatchCommand}" CommandParameter="description" />
             <Separator />
+            <MenuItem Header="查看图层对象..." Command="{Binding ShowObjectsCommand}" />
+            <MenuItem Header="删除图层" Command="{Binding DeleteCommand}" InputGestureText="Delete" Foreground="Crimson" />
+            <Separator />
             <MenuItem Header="按标准修复" Command="{Binding ApplyStandardCommand}" />
             <MenuItem Header="写回标准" Command="{Binding WriteBackCommand}" />
         </ContextMenu>
@@ -83,6 +86,8 @@
                 <Button Content="新建图层" Command="{Binding NewLayerCommand}" FontWeight="Bold" />
                 <Button Content="置为当前" Command="{Binding SetCurrentCommand}" />
                 <Button Content="选对象置为当前" Command="{Binding PickCurrentCommand}" />
+                <Button Content="查看图层对象" Command="{Binding ShowObjectsCommand}" ToolTip="列出选中图层上的对象和其他引用，并可在图中突出显示" />
+                <Button Content="删除图层" Command="{Binding DeleteCommand}" ToolTip="删除选中的图层；有对象的图层可先把对象移到其他图层，当前图层会先切换" />
                 <Button Content="补齐标准图层" Command="{Binding EnsureStandardCommand}" />
                 <Button Content="按标准修复" Command="{Binding ApplyStandardCommand}" />
                 <Button Content="写回标准" Command="{Binding WriteBackCommand}" />
@@ -151,6 +156,9 @@
                       ContextMenu="{StaticResource RowMenu}"
                       SelectionChanged="OnGridSelectionChanged" MouseDoubleClick="OnGridDoubleClick"
                       PreviewMouseLeftButtonDown="OnGridPreviewMouseDown">
+                <DataGrid.InputBindings>
+                    <KeyBinding Key="Delete" Command="{Binding DeleteCommand}" />
+                </DataGrid.InputBindings>
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="当前" Binding="{Binding CurrentGlyph}" IsReadOnly="True" Width="36">
                         <DataGridTextColumn.ElementStyle>

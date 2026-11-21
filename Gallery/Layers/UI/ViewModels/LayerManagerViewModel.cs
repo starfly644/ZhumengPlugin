@@ -54,6 +54,8 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             RefreshCommand = new RelayCommand(Reload);
             NodeActionCommand = new RelayCommand(p => NodeAction(p as string), p => SelectedNode != null);
             BatchCommand = new RelayCommand(p => Batch(p as string), p => _selected.Count > 0);
+            DeleteCommand = new RelayCommand(DeleteLayers, () => _selected.Count > 0);
+            ShowObjectsCommand = new RelayCommand(ShowObjects, () => _selected.Count > 0);
 
             LayerStandardStore.Changed += OnStandardChanged;
             _watcher = new LayerWatcher();
@@ -137,6 +139,8 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         public ICommand RefreshCommand { get; }
         public ICommand NodeActionCommand { get; }
         public ICommand BatchCommand { get; }
+        public ICommand DeleteCommand { get; }
+        public ICommand ShowObjectsCommand { get; }
 
         /// <summary>行集合被整体替换后触发，参数为替换前选中的图层名，供视图恢复选择</summary>
         public event EventHandler<IList<string>> RowsReplaced;
@@ -348,6 +352,65 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             };
             if (dlg.ShowDialog() != WinForms.DialogResult.OK) return;
             DialogHelper.Try(() => LayerService.SetLineWeight(Ids(Targets(row)), dlg.LineWeight));
+        }
+
+        // ---------------------------------------------------------------- 删除 / 查看对象
+
+        private void DeleteLayers()
+        {
+            List<LayerRowViewModel> rows = _selected.ToList();
+            if (rows.Count == 0) return;
+
+            LayerDeleteCheck check = null;
+            if (!DialogHelper.Try(() => check = LayerService.CheckDelete(Ids(rows)))) return;
+
+            ObjectId mergeTo = ObjectId.Null, newCurrent = ObjectId.Null;
+            if (check.WithObjects.Count > 0 || check.Current != null)
+            {
+                var deleting = new HashSet<ObjectId>(rows.Where(r => !LayerStandard.IsSystemLayer(r.Name)).Select(r => r.Info.Id));
+                List<string> targets = _rows.Where(r => !deleting.Contains(r.Info.Id)).Select(r => r.Name).ToList();
+                if (targets.Count == 0)
+                {
+                    DialogHelper.Error("没有可作为目标的图层。");
+                    return;
+                }
+                LayerDeleteChoice choice = LayerDeleteDialog.Show(rows.Select(r => r.Name).ToList(), check, targets);
+                if (choice == null) return;
+                mergeTo = IdOf(choice.MergeTo);
+                newCurrent = IdOf(choice.NewCurrent);
+            }
+            else
+            {
+                string names = string.Join("\n", rows.Take(10).Select(r => "  " + r.Name)) + (rows.Count > 10 ? $"\n  …… 共 {rows.Count} 个" : "");
+                if (!DialogHelper.Confirm($"删除选中的 {rows.Count} 个图层？\n\n{names}")) return;
+            }
+
+            LayerDeleteResult result = null;
+            if (!DialogHelper.Try(() => result = LayerService.Delete(Ids(rows), mergeTo, newCurrent))) return;
+
+            List<KeyValuePair<string, string>> skipped = result.Skipped;
+            StatusText = $"已删除 {result.Deleted} 个图层" +
+                         (result.MovedObjects > 0 ? $"，{result.MovedObjects} 个对象移到“{_rows.FirstOrDefault(r => r.Info.Id == mergeTo)?.Name}”" : "") +
+                         (skipped.Count > 0 ? $"，跳过 {skipped.Count} 个" : "");
+            if (skipped.Count > 0)
+            {
+                string list = string.Join("\n\n", skipped.Take(10).Select(kv => $"{kv.Key}\n    {kv.Value}")) +
+                              (skipped.Count > 10 ? $"\n\n…… 共 {skipped.Count} 个" : "");
+                DialogHelper.Info($"已删除 {result.Deleted} 个图层，以下 {skipped.Count} 个未删除：\n\n{list}");
+            }
+        }
+
+        private ObjectId IdOf(string layerName)
+        {
+            if (layerName == null) return ObjectId.Null;
+            return _rows.FirstOrDefault(r => string.Equals(r.Name, layerName, StringComparison.OrdinalIgnoreCase))?.Info.Id ?? ObjectId.Null;
+        }
+
+        private void ShowObjects()
+        {
+            Document doc = CadContext.ActiveDocument;
+            if (doc == null || _selected.Count == 0) return;
+            LayerObjectsWindow.Show(doc, _selected.ToDictionary(r => r.Info.Id, r => r.Name));
         }
 
         // ---------------------------------------------------------------- 选中行批量设置

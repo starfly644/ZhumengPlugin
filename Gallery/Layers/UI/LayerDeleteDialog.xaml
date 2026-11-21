@@ -1,0 +1,33 @@
+<Window x:Class="AutoCAD_CSharp_plug_in.Gallery.Layers.UI.LayerDeleteDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="删除图层" Width="440" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False" FontSize="12">
+    <StackPanel Margin="12">
+        <TextBlock x:Name="SummaryText" TextWrapping="Wrap" Margin="0,0,0,6" />
+        <TextBox x:Name="NamesBox" IsReadOnly="True" MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                 TextWrapping="NoWrap" Padding="2" Background="#F7F7F7" />
+
+        <StackPanel x:Name="MergePanel" Margin="0,10,0,0">
+            <TextBlock x:Name="MergeText" TextWrapping="Wrap" Margin="0,0,0,4" />
+            <DockPanel>
+                <TextBlock Text="对象移到图层" VerticalAlignment="Center" Width="96" />
+                <ComboBox x:Name="MergeBox" />
+            </DockPanel>
+        </StackPanel>
+
+        <StackPanel x:Name="CurrentPanel" Margin="0,10,0,0">
+            <TextBlock x:Name="CurrentText" TextWrapping="Wrap" Margin="0,0,0,4" />
+            <DockPanel>
+                <TextBlock Text="当前图层切换为" VerticalAlignment="Center" Width="96" />
+                <ComboBox x:Name="CurrentBox" />
+            </DockPanel>
+        </StackPanel>
+
+        <TextBlock Text="系统图层（0、Defpoints）和外部参照图层不会被删除。" Foreground="#888" Margin="0,10,0,0" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="删除" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,8,0" />
+            <Button Content="取消" Width="80" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>
