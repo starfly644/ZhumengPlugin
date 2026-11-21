@@ -69,6 +69,7 @@
                     <Button Content="清理冗余块" Command="{Binding PurgeCommand}" />
                     <Button Content="设置" Command="{Binding SettingsCommand}" />
                     <Button Content="命令设置" Command="{Binding CommandSettingsCommand}" ToolTip="自定义所有筑梦命令的命令名和别名" />
+                    <Button Content="检查更新" Command="{Binding CheckUpdateCommand}" ToolTip="检查是否有新版本" />
                     <Button Content="导出" Command="{Binding ExportCommand}" />
                 </WrapPanel>
             </DockPanel>

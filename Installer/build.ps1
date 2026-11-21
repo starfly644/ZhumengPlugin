@@ -19,6 +19,24 @@ if (-not $Version) {
 }
 Write-Host "版本：$Version"
 
+# 解析规则与 Gallery\Update\UpdateModels.cs 的 ChangelogParser 保持一致
+$releases = @()
+$current = $null
+foreach ($raw in Get-Content (Join-Path $root 'CHANGELOG.md') -Encoding UTF8) {
+    $line = $raw.Trim()
+    if ($line -match '^##\s*v?(?<v>\d+(\.\d+){1,3})\s*(?:[-–—(（]\s*(?<d>[^)）]*?)\s*[)）]?)?\s*$') {
+        $current = [ordered]@{ version = $Matches['v']; date = "$($Matches['d'])"; notes = New-Object System.Collections.ArrayList }
+        $releases += $current
+    }
+    elseif ($current -and $line -and -not $line.StartsWith('#') -and -not $line.StartsWith('<!--') -and -not $line.StartsWith('-->')) {
+        if ($line -match '^[-*]\s+(.*)$') { $line = $Matches[1].Trim() }
+        [void]$current.notes.Add($line)
+    }
+}
+if (-not ($releases | Where-Object { $_.version -eq $Version })) {
+    throw "CHANGELOG.md 里没有 $Version 的更新日志，请先在最上面加上“## $Version - 日期”一节"
+}
+
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
 if (-not $msbuild) { throw '找不到 MSBuild' }
@@ -50,6 +68,18 @@ Compress-Archive -Path $bundle -DestinationPath $zip
 
 & $iscc "/DAppVersion=$Version" "/DStageDir=$stage" "/DOutputDir=$dist" (Join-Path $PSScriptRoot 'setup.iss')
 if ($LASTEXITCODE -ne 0) { throw '生成安装程序失败' }
+
+# 更新信息：和安装包一起上传到同一目录，插件按 url 相对 latest.json 的位置下载
+$setup = Get-Item (Join-Path $dist "ZhuMengCadTools-$Version-Setup.exe")
+$manifest = [ordered]@{
+    version  = $Version
+    url      = $setup.Name
+    sha256   = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    size     = $setup.Length
+    releases = $releases
+}
+$json = $manifest | ConvertTo-Json -Depth 5
+[IO.File]::WriteAllText((Join-Path $dist 'latest.json'), $json, (New-Object Text.UTF8Encoding($false)))
 
 Write-Host ''
 Write-Host '完成：'

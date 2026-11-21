@@ -54,6 +54,8 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
                                     Run = () => new FinalSurface().DrawFinalSurface() },
             new CommandDefinition { Id = SettingsId, Category = "设置", Title = "命令设置（自定义命令名和别名）", DefaultName = "ZMML",
                                     Run = () => CommandSettingsDialog.Edit(), Required = true },
+            new CommandDefinition { Id = "update", Category = "设置", Title = "检查更新", DefaultName = "ZMGX",
+                                    Run = () => Update.UpdateService.CheckManual() },
         };
 
         private static readonly List<string> Registered = new List<string>();

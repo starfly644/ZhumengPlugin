@@ -104,6 +104,9 @@
     <EmbeddedResource Include="Gallery\GalleryDb\Schema.sql">
       <LogicalName>ZhuMeng.Gallery.Schema.sql</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="CHANGELOG.md">
+      <LogicalName>ZhuMeng.CHANGELOG.md</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ChangeColor.cs" />

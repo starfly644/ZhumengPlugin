@@ -40,6 +40,8 @@ namespace AutoCAD_CSharp_plug_in
                 Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument?.Editor
                     .WriteMessage($"\n[筑梦] 注册命令失败：{ex.Message}");
             }
+
+            Gallery.Update.UpdateService.Initialize();
         }
 
         void IExtensionApplication.Terminate()
