@@ -35,31 +35,31 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI
             item.Focus();
         }
 
-        private void OnGridSelectionChanged(object sender, SelectionChangedEventArgs e) =>
-            ViewModel.SetSelectedRows(LayerGrid.SelectedItems.OfType<LayerRowViewModel>());
+        private void OnListSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            ViewModel.SetSelectedRows(LayerList.SelectedItems.OfType<LayerRowViewModel>());
 
-        // 多选后点已选中行里的开关 / 颜色等按钮：表格默认会先把选择收成这一行，
-        // 这里拦下鼠标按下、保留多选，直接执行按钮命令，使修改作用于全部选中行
-        private void OnGridPreviewMouseDown(object sender, MouseButtonEventArgs e)
-        {
-            if (LayerGrid.SelectedItems.Count < 2 || Keyboard.Modifiers != ModifierKeys.None) return;
-            var button = FindAncestor<ButtonBase>(e.OriginalSource as DependencyObject);
-            DataGridRow row = FindAncestor<DataGridRow>(button);
-            if (button?.Command == null || row == null || !row.IsSelected) return;
-
-            e.Handled = true;
-            if (button.Command.CanExecute(button.CommandParameter)) button.Command.Execute(button.CommandParameter);
-        }
-
-        // 双击名称等只读单元格：置为当前；双击可编辑单元格（透明度、说明）仍是进入编辑
-        private void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
+        // 双击卡片空白处：置为当前；双击按钮或输入框不处理
+        private void OnListDoubleClick(object sender, MouseButtonEventArgs e)
         {
             var src = e.OriginalSource as DependencyObject;
-            if (FindAncestor<ButtonBase>(src) != null) return;
-            DataGridCell cell = FindAncestor<DataGridCell>(src);
-            if (cell == null || !cell.Column.IsReadOnly) return;
-            if (cell.DataContext is LayerRowViewModel row && ViewModel.SetCurrentCommand.CanExecute(row))
+            if (FindAncestor<ButtonBase>(src) != null || FindAncestor<TextBoxBase>(src) != null) return;
+            ListBoxItem item = FindAncestor<ListBoxItem>(src);
+            if (item?.DataContext is LayerRowViewModel row && ViewModel.SetCurrentCommand.CanExecute(row))
                 ViewModel.SetCurrentCommand.Execute(row);
+        }
+
+        // 卡片里的透明度、说明输入框：回车提交，Esc 放弃修改
+        private void OnCardTextBoxKeyDown(object sender, KeyEventArgs e)
+        {
+            var box = (TextBox)sender;
+            if (e.Key == Key.Enter)
+                box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            else if (e.Key == Key.Escape)
+                box.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+            else
+                return;
+            e.Handled = true;
+            Keyboard.Focus(FindAncestor<ListBoxItem>(box));
         }
 
         private void OnRowsReplaced(object sender, IList<string> selectedNames)
@@ -68,9 +68,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI
             var names = new HashSet<string>(selectedNames, System.StringComparer.OrdinalIgnoreCase);
             Dispatcher.BeginInvoke(new System.Action(() =>
             {
-                LayerGrid.SelectedItems.Clear();
-                foreach (LayerRowViewModel row in LayerGrid.Items.OfType<LayerRowViewModel>().Where(r => names.Contains(r.Name)))
-                    LayerGrid.SelectedItems.Add(row);
+                LayerList.SelectedItems.Clear();
+                foreach (LayerRowViewModel row in LayerList.Items.OfType<LayerRowViewModel>().Where(r => names.Contains(r.Name)))
+                    LayerList.SelectedItems.Add(row);
             }));
         }
 

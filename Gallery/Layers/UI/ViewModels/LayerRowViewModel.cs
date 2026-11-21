@@ -7,7 +7,7 @@ using AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels;
 
 namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
 {
-    /// <summary>图层列表中的一行。透明度和说明可在表格中直接编辑，编辑结果通过回调写回图纸。</summary>
+    /// <summary>图层列表中的一张卡片。透明度和说明可在卡片上直接编辑，编辑结果通过回调写回图纸。</summary>
     public class LayerRowViewModel : ViewModelBase
     {
         private static readonly string[] AciNames = { null, "红", "黄", "绿", "青", "蓝", "洋红", "白" };
@@ -40,13 +40,6 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         public string Linetype => _info.Linetype;
         public string LineWeightText => LayerSpec.LineWeightText(_info.LineWeight);
 
-        public string OnGlyph => IsOn ? "●" : "○";
-        public string FreezeGlyph => IsFrozen ? "冻" : "·";
-        public string LockGlyph => IsLocked ? "锁" : "·";
-        public string PlotGlyph => IsPlottable ? "印" : "×";
-        public string VpFreezeGlyph => VpFreeze ? "冻" : "·";
-        public string CurrentGlyph => IsCurrent ? "√" : "";
-
         public Brush ColorBrush
         {
             get
@@ -57,6 +50,26 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
                 return brush;
             }
         }
+
+        /// <summary>色块按透明度显示：透明度 0 为实色，90 只剩一成</summary>
+        public double ColorOpacity => 1 - Math.Max(0, Math.Min(90, _info.Transparency)) / 100.0;
+
+        /// <summary>色块上文字的颜色：按叠加透明度后的实际显示颜色选黑或白</summary>
+        public Brush ColorTextBrush
+        {
+            get
+            {
+                System.Drawing.Color c = _info.Color?.ColorValue ?? System.Drawing.Color.White;
+                double a = ColorOpacity;
+                const double card = 0xE8;
+                double lum = 0.299 * (c.R * a + card * (1 - a)) + 0.587 * (c.G * a + card * (1 - a)) + 0.114 * (c.B * a + card * (1 - a));
+                return lum > 140 ? Brushes.Black : Brushes.White;
+            }
+        }
+
+        /// <summary>线宽示意线的粗细（像素）：0.25 mm 约 2.5 像素，默认线宽按最细显示</summary>
+        public double LineWeightThickness =>
+            _info.LineWeight < 0 ? 1 : Math.Max(1, Math.Min(9, _info.LineWeight / 10.0));
 
         public string ColorText
         {
