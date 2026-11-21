@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage
+  SchemaVersion="1.0"
+  AutodeskProduct="AutoCAD"
+  ProductType="Application"
+  Name="筑梦装饰 CAD 工具"
+  Description="图库管理器、图层管理器与常用命令"
+  Author="筑梦装饰"
+  AppVersion="$(Version)"
+  ProductCode="{7ACCFF79-DC2B-42CC-AF03-7436D46AABB7}"
+  UpgradeCode="{0A02762C-5B60-4432-9EB3-DDA2ED5FF41F}">
+  <CompanyDetails Name="筑梦装饰" />
+  <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
+  <Components Description="筑梦装饰 CAD 工具">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
+    <ComponentEntry
+      AppName="ZhuMengCadTools"
+      Version="$(Version)"
+      ModuleName="./Contents/Windows/AutoCAD CSharp plug-in.dll"
+      AppDescription="筑梦装饰 CAD 工具"
+      LoadOnAutoCADStartup="True" />
+  </Components>
+</ApplicationPackage>
