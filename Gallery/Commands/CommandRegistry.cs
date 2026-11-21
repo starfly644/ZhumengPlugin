@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Autodesk.AutoCAD.Internal;
+using Autodesk.AutoCAD.Runtime;
+using AutoCAD_CSharp_plug_in.Gallery.CadCommandModule;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+
+namespace AutoCAD_CSharp_plug_in.Gallery.Commands
+{
+    public class CommandDefinition
+    {
+        public string Id { get; set; }
+        public string Category { get; set; }
+        public string Title { get; set; }
+        public string DefaultName { get; set; }
+        public CommandFlags Flags { get; set; } = CommandFlags.Modal;
+        public Action Run { get; set; }
+        /// <summary>不能关闭（命令设置本身）</summary>
+        public bool Required { get; set; }
+    }
+
+    /// <summary>
+    /// 按 commands.json 动态注册全部命令（不用 [CommandMethod]，命令名才能改）。
+    /// 修改设置后调用 Apply 重新注册，立即生效。
+    /// </summary>
+    public static class CommandRegistry
+    {
+        public const string Group = "ZHUMENG";
+        /// <summary>数字改色命令 0~256：0 随块，1~255 颜色号，256 随层</summary>
+        public const int ColorMin = 0;
+        public const int ColorMax = 256;
+
+        public static string ColorTitle(int i) => i == 0 ? "改为随块" : i == 256 ? "改为随层" : $"改为颜色 {i}";
+        public const string SettingsId = "settings";
+
+        public static IReadOnlyList<CommandDefinition> Definitions { get; } = new List<CommandDefinition>
+        {
+            new CommandDefinition { Id = "gallery", Category = "图库", Title = "打开 / 关闭图库面板", DefaultName = "ZMTK",
+                                    Flags = CommandFlags.Session, Run = () => new GalleryOpenCommand().OpenGallery() },
+            new CommandDefinition { Id = "gallery.import", Category = "图库", Title = "拾取块或图元入库", DefaultName = "ZMTKRK",
+                                    Flags = CommandFlags.Modal | CommandFlags.UsePickSet, Run = () => new BlockImportCommand().PickImport() },
+            new CommandDefinition { Id = "gallery.template", Category = "图库", Title = "加载配套图层样板", DefaultName = "ZMTKYB",
+                                    Run = () => new BlockImportCommand().LoadLayerTemplate() },
+            new CommandDefinition { Id = "gallery.purge", Category = "图库", Title = "增强清理（块 / 图层 / 线型 / 样式）", DefaultName = "ZMQL",
+                                    Run = () => new BlockPurgeCommand().Purge() },
+            new CommandDefinition { Id = "layer.manager", Category = "图层", Title = "打开 / 关闭图层管理器", DefaultName = "ZMTC",
+                                    Flags = CommandFlags.Session, Run = () => new LayerManagerCommand().OpenLayerManager() },
+            new CommandDefinition { Id = "layer.move", Category = "图层", Title = "把选中的对象改到目标图层", DefaultName = "ZMGTC",
+                                    Flags = CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw,
+                                    Run = () => new LayerManagerCommand().MoveObjectsToLayer() },
+            new CommandDefinition { Id = "surface", Category = "绘图", Title = "完成面", DefaultName = "AWCM",
+                                    Run = () => new FinalSurface().DrawFinalSurface() },
+            new CommandDefinition { Id = SettingsId, Category = "设置", Title = "命令设置（自定义命令名和别名）", DefaultName = "ZMML",
+                                    Run = () => CommandSettingsDialog.Edit(), Required = true },
+        };
+
+        private static readonly List<string> Registered = new List<string>();
+        // AutoCAD 只保存回调的函数指针，委托必须一直被引用，否则会被回收
+        private static readonly List<CommandCallback> Callbacks = new List<CommandCallback>();
+
+        /// <summary>当前已注册的全部命令名（大写）</summary>
+        public static IReadOnlyCollection<string> RegisteredNames => Registered.AsReadOnly();
+
+        public static void Initialize() => ReportWarnings(Apply(CommandConfigStore.Current));
+
+        /// <summary>按配置重新注册全部命令，返回被跳过的命令说明</summary>
+        public static List<string> Apply(CommandConfig cfg)
+        {
+            Unregister();
+            var warnings = new List<string>();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CommandDefinition def in Definitions)
+            {
+                CommandSetting s = cfg.Find(def.Id);
+                if (s != null && s.Disabled && !def.Required) continue;
+                CommandDefinition d = def;
+                bool any = false;
+                foreach (string name in NamesOf(def, s))
+                    any |= Add(name, def.Flags, () => d.Run(), def.Title, used, warnings);
+
+                // 命令设置必须能打开，否则改错后无法再改回来
+                if (def.Required && !any && !Add(def.DefaultName, def.Flags, () => d.Run(), def.Title, used, warnings))
+                    Add("ZHUMENGCMD", def.Flags, () => d.Run(), def.Title, used, warnings);
+            }
+
+            if (!cfg.ColorDisabled)
+            {
+                for (int i = ColorMin; i <= ColorMax; i++)
+                {
+                    int color = i;
+                    Add(cfg.ColorPrefix + i, CommandFlags.Modal, () => ChangeColor.SetEntityColor(color), ColorTitle(i), used, warnings);
+                }
+            }
+            return warnings;
+        }
+
+        /// <summary>命令名 + 别名（去掉空白）</summary>
+        public static IEnumerable<string> NamesOf(CommandDefinition def, CommandSetting s)
+        {
+            yield return string.IsNullOrWhiteSpace(s?.Name) ? def.DefaultName : s.Name.Trim();
+            if (s?.Aliases == null) yield break;
+            foreach (string a in s.Aliases.Where(a => !string.IsNullOrWhiteSpace(a))) yield return a.Trim();
+        }
+
+        private static bool Add(string name, CommandFlags flags, Action action, string title,
+                                HashSet<string> used, List<string> warnings)
+        {
+            string error = ValidateName(name);
+            if (error != null)
+            {
+                warnings.Add($"{name}（{title}）：{error}");
+                return false;
+            }
+            name = name.ToUpperInvariant();
+            if (used.Contains(name))
+            {
+                warnings.Add($"{name}（{title}）：与本插件的其他命令重名，已跳过");
+                return false;
+            }
+            string inUse = InUseBy(name);
+            if (inUse != null)
+            {
+                warnings.Add($"{name}（{title}）：与{inUse}重名，已跳过");
+                return false;
+            }
+            used.Add(name);
+
+            CommandCallback cb = () =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (System.Exception ex)
+                {
+                    AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage($"\n[筑梦] {name} 出错：{ex.Message}");
+                }
+            };
+            Utils.AddCommand(Group, name, name, flags, cb);
+            Callbacks.Add(cb);
+            Registered.Add(name);
+            return true;
+        }
+
+        private static void Unregister()
+        {
+            foreach (string name in Registered)
+            {
+                try
+                {
+                    Utils.RemoveCommand(Group, name);
+                }
+                catch (System.Exception)
+                {
+                    // 已被移除
+                }
+            }
+            Registered.Clear();
+            Callbacks.Clear();
+        }
+
+        private static readonly Regex NamePattern = new Regex(@"^[A-Za-z0-9_][A-Za-z0-9_\-]*$");
+
+        /// <summary>命令名格式检查，合法返回 null</summary>
+        public static string ValidateName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "命令名不能为空";
+            if (name.Length > 31) return "命令名不能超过 31 个字符";
+            if (!NamePattern.IsMatch(name)) return "只能使用英文字母、数字、下划线和连字符，且不能以连字符开头";
+            return null;
+        }
+
+        /// <summary>名称被本插件以外的命令占用时返回占用者说明，否则返回 null</summary>
+        public static string InUseBy(string name)
+        {
+            if (Registered.Contains(name.ToUpperInvariant())) return null;
+            CommandTypeFlags t;
+            try
+            {
+                t = Utils.IsCommandNameInUse(name);
+            }
+            catch (System.Exception)
+            {
+                return null;
+            }
+            switch (t)
+            {
+                case CommandTypeFlags.NoneCmd: return null;
+                case CommandTypeFlags.CoreCmd: return "AutoCAD 自带命令";
+                case CommandTypeFlags.LispCmd: return "LISP 命令";
+                case CommandTypeFlags.SetvarCmd: return "系统变量";
+                case CommandTypeFlags.ActionMacroCmd: return "动作宏";
+                default: return "其他插件的命令";
+            }
+        }
+
+        private static void ReportWarnings(List<string> warnings)
+        {
+            if (warnings.Count == 0) return;
+            var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
+            ed?.WriteMessage("\n[筑梦] 以下命令未注册：\n  " + string.Join("\n  ", warnings) +
+                             $"\n可用 {NameOf(SettingsId)} 命令修改，配置文件：{CommandConfigStore.ConfigPath}");
+        }
+
+        /// <summary>某个命令当前实际注册的主命令名（未注册时为配置中的名称）</summary>
+        public static string NameOf(string id)
+        {
+            CommandDefinition def = Definitions.First(d => d.Id == id);
+            List<string> names = NamesOf(def, CommandConfigStore.Current.Find(id)).Select(n => n.ToUpperInvariant()).ToList();
+            if (def.Required) names.AddRange(new[] { def.DefaultName.ToUpperInvariant(), "ZHUMENGCMD" });
+            return names.FirstOrDefault(Registered.Contains) ?? names[0];
+        }
+    }
+}

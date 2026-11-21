@@ -39,6 +39,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
             BatchImportCommand = new RelayCommand(BatchImport);
             GenerateThumbnailsCommand = new RelayCommand(GenerateThumbnails);
             SettingsCommand = new RelayCommand(OpenSettings);
+            CommandSettingsCommand = new RelayCommand(Commands.CommandSettingsDialog.Edit);
             ExportCommand = new RelayCommand(Export);
             EditCommand = new RelayCommand(Edit, () => SelectedItem != null);
             RenameCommand = new RelayCommand(Rename, () => SelectedItem != null);
@@ -150,6 +151,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
         public ICommand BatchImportCommand { get; }
         public ICommand GenerateThumbnailsCommand { get; }
         public ICommand SettingsCommand { get; }
+        public ICommand CommandSettingsCommand { get; }
         public ICommand ExportCommand { get; }
         public ICommand EditCommand { get; }
         public ICommand RenameCommand { get; }

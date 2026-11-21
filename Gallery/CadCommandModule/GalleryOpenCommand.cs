@@ -3,14 +3,11 @@ using AutoCAD_CSharp_plug_in.Gallery.Data;
 using AutoCAD_CSharp_plug_in.Gallery.UI;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
-[assembly: CommandClass(typeof(AutoCAD_CSharp_plug_in.Gallery.CadCommandModule.GalleryOpenCommand))]
-
 namespace AutoCAD_CSharp_plug_in.Gallery.CadCommandModule
 {
     public class GalleryOpenCommand
     {
         /// <summary>打开 / 关闭图库面板</summary>
-        [CommandMethod("ZMTK", CommandFlags.Session)]
         public void OpenGallery()
         {
             try

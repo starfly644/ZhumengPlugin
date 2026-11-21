@@ -68,6 +68,7 @@
                     <Button Content="加载图层样板" Command="{Binding LoadLayersCommand}" />
                     <Button Content="清理冗余块" Command="{Binding PurgeCommand}" />
                     <Button Content="设置" Command="{Binding SettingsCommand}" />
+                    <Button Content="命令设置" Command="{Binding CommandSettingsCommand}" ToolTip="自定义所有筑梦命令的命令名和别名" />
                     <Button Content="导出" Command="{Binding ExportCommand}" />
                 </WrapPanel>
             </DockPanel>

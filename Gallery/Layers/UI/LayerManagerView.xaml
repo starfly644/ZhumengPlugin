@@ -96,6 +96,7 @@
                 <Button Content="写回标准" Command="{Binding WriteBackCommand}" />
                 <Button Content="图层标准..." Command="{Binding EditStandardCommand}" />
                 <Button Content="状态 / 分组编码..." Command="{Binding EditCodesCommand}" ToolTip="自定义状态前缀、分组编码和特征后缀" />
+                <Button Content="命令设置" Command="{Binding CommandSettingsCommand}" ToolTip="自定义所有筑梦命令的命令名和别名" />
                 <Button Content="刷新" Command="{Binding RefreshCommand}" />
             </WrapPanel>
         </Border>

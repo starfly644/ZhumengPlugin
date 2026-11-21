@@ -8,14 +8,11 @@ using AutoCAD_CSharp_plug_in.Gallery.Layers.Data;
 using AutoCAD_CSharp_plug_in.Gallery.UI;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
-[assembly: CommandClass(typeof(AutoCAD_CSharp_plug_in.Gallery.CadCommandModule.LayerManagerCommand))]
-
 namespace AutoCAD_CSharp_plug_in.Gallery.CadCommandModule
 {
     public class LayerManagerCommand
     {
         /// <summary>打开 / 关闭图层管理器（筑梦面板的“图层”页）</summary>
-        [CommandMethod("ZMTC", CommandFlags.Session)]
         public void OpenLayerManager()
         {
             try
@@ -33,7 +30,6 @@ namespace AutoCAD_CSharp_plug_in.Gallery.CadCommandModule
         /// 把选中的对象改到目标图层。目标图层可以点选对象取其图层、输入图层名，
         /// 或直接回车使用图层管理器中选中的图层。
         /// </summary>
-        [CommandMethod("ZMGTC", CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw)]
         public void MoveObjectsToLayer()
         {
             Document doc = AcApp.DocumentManager.MdiActiveDocument;

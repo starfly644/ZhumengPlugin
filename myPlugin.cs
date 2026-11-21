@@ -31,6 +31,15 @@ namespace AutoCAD_CSharp_plug_in
             // 以及一些现有的 AutoCAD 托管应用程序。
 
             // 在这里初始化你的插件应用程序
+            try
+            {
+                Gallery.Commands.CommandRegistry.Initialize();
+            }
+            catch (System.Exception ex)
+            {
+                Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument?.Editor
+                    .WriteMessage($"\n[筑梦] 注册命令失败：{ex.Message}");
+            }
         }
 
         void IExtensionApplication.Terminate()

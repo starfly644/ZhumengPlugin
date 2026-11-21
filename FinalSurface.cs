@@ -5,9 +5,6 @@ using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using System.Collections.Generic;
 
-// 注册命令类（只需1次）
-[assembly: CommandClass(typeof(AutoCAD_CSharp_plug_in.FinalSurface))]
-
 namespace AutoCAD_CSharp_plug_in
 {
     public class FinalSurface
@@ -16,7 +13,6 @@ namespace AutoCAD_CSharp_plug_in
         private static string _lastLayer = "NEW-完成面";
         private static bool _lastInside = true;
 
-        [CommandMethod("awcm", CommandFlags.Modal)]
         public void DrawFinalSurface()
         {
             Document doc = Application.DocumentManager.MdiActiveDocument;

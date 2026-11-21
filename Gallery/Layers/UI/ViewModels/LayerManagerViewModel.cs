@@ -52,6 +52,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             EditStandardCommand = new RelayCommand(() => EditStandard(LayerStandardDialog.LayersTab));
             EditCodesCommand = new RelayCommand(() => EditStandard(LayerStandardDialog.CodesTab));
             RefreshCommand = new RelayCommand(Reload);
+            CommandSettingsCommand = new RelayCommand(Gallery.Commands.CommandSettingsDialog.Edit);
             NodeActionCommand = new RelayCommand(p => NodeAction(p as string), p => SelectedNode != null);
             BatchCommand = new RelayCommand(p => Batch(p as string), p => _selected.Count > 0);
             DeleteCommand = new RelayCommand(DeleteLayers, () => _selected.Count > 0);
@@ -148,6 +149,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         public ICommand EditStandardCommand { get; }
         public ICommand EditCodesCommand { get; }
         public ICommand RefreshCommand { get; }
+        public ICommand CommandSettingsCommand { get; }
         public ICommand NodeActionCommand { get; }
         public ICommand BatchCommand { get; }
         public ICommand DeleteCommand { get; }
