@@ -1,0 +1,113 @@
+<Window x:Class="AutoCAD_CSharp_plug_in.Gallery.Layers.UI.NewLayerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="新建图层" Width="500" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" FontSize="12">
+    <Window.Resources>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Margin" Value="0,3" />
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="12">
+        <GroupBox Header="图层名：【状态前缀】-【分组编码】-【构件名称】-【特征后缀】" Padding="6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="70" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Text="状态前缀" Style="{StaticResource Label}" />
+                <ComboBox Grid.Column="1" x:Name="StatusCombo" DisplayMemberPath="DisplayName" SelectedValuePath="Code"
+                          SelectionChanged="OnNameChanged" />
+
+                <TextBlock Grid.Row="1" Text="分组编码" Style="{StaticResource Label}" />
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="GroupCombo" DisplayMemberPath="DisplayName" SelectedValuePath="Code"
+                          SelectionChanged="OnGroupChanged" />
+
+                <TextBlock Grid.Row="2" Text="构件名称" Style="{StaticResource Label}" />
+                <ComboBox Grid.Row="2" Grid.Column="1" x:Name="ComponentCombo" IsEditable="True"
+                          TextBoxBase.TextChanged="OnNameChanged" SelectionChanged="OnNameChanged"
+                          ToolTip="可从标准中选择，也可以直接输入新的构件名称" />
+
+                <TextBlock Grid.Row="3" Text="特征后缀" Style="{StaticResource Label}" />
+                <ComboBox Grid.Row="3" Grid.Column="1" x:Name="SuffixCombo" IsEditable="True"
+                          TextBoxBase.TextChanged="OnNameChanged" SelectionChanged="OnNameChanged"
+                          ToolTip="可以留空" />
+
+                <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,6,0,0">
+                    <TextBlock x:Name="PreviewText" FontSize="14" FontWeight="Bold" Foreground="#2B5797" />
+                    <TextBlock x:Name="PreviewHint" Foreground="#777" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <GroupBox Header="图层属性（已按标准预填）" Padding="6" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="70" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="70" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Text="颜色" Style="{StaticResource Label}" />
+                <DockPanel Grid.Column="1">
+                    <Button DockPanel.Dock="Right" Content="..." Width="26" Margin="4,3,0,3" Click="OnPickColor" ToolTip="选择颜色" />
+                    <Border DockPanel.Dock="Left" x:Name="ColorSwatch" Width="16" Height="16" Margin="0,0,4,0" BorderBrush="#888" BorderThickness="1" />
+                    <TextBox x:Name="ColorBox" TextChanged="OnPropChanged" ToolTip="索引色 1~255" />
+                </DockPanel>
+
+                <TextBlock Grid.Column="2" Text="线型" Style="{StaticResource Label}" />
+                <ComboBox Grid.Column="3" x:Name="LinetypeCombo" IsEditable="True" TextBoxBase.TextChanged="OnPropChanged" />
+
+                <TextBlock Grid.Row="1" Text="线宽" Style="{StaticResource Label}" />
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="LineWeightCombo" DisplayMemberPath="Text" SelectedValuePath="Value"
+                          SelectionChanged="OnPropChanged" />
+
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="透明度" Style="{StaticResource Label}" />
+                <TextBox Grid.Row="1" Grid.Column="3" x:Name="TransparencyBox" TextChanged="OnPropChanged" ToolTip="0~90" />
+
+                <TextBlock Grid.Row="2" Text="说明" Style="{StaticResource Label}" />
+                <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" x:Name="DescriptionBox" TextChanged="OnPropChanged" />
+
+                <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,4,0,0">
+                    <CheckBox x:Name="PlotCheck" Content="打印" Margin="0,0,16,0" Click="OnPropChanged" />
+                    <CheckBox x:Name="VpFreezeCheck" Content="新视口冻结" Click="OnPropChanged" />
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <StackPanel Margin="0,8,0,0">
+            <CheckBox x:Name="AllStatusCheck" Content="同时为全部状态前缀创建（其他状态的属性按标准）" Margin="0,2" Click="OnNameChanged" />
+            <CheckBox x:Name="SetCurrentCheck" Content="创建后设为当前图层" IsChecked="True" Margin="0,2" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="确定" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,8,0" />
+            <Button Content="取消" Width="80" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -35,12 +35,14 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
             return DialogHelper.ShowDialog(new BlockEditDialog(item, preview, title));
         }
 
-        /// <summary>配置里的规则图层 + 当前图纸已有图层</summary>
+        /// <summary>配置里的规则图层 + 图层标准 + 当前图纸已有图层</summary>
         public static List<string> LayerSuggestions()
         {
             var set = new SortedSet<string>(System.StringComparer.OrdinalIgnoreCase);
             foreach (LayerRule r in GalleryContext.Config.LayerRules ?? new List<LayerRule>())
                 if (!string.IsNullOrWhiteSpace(r.LayerName)) set.Add(r.LayerName);
+            foreach (Layers.Data.LayerSpec s in Layers.Data.LayerStandardStore.Current.Layers)
+                set.Add(s.Name);
 
             try
             {

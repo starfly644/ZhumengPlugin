@@ -273,7 +273,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI.ViewModels
 
             LayerSuggestions.Clear();
             foreach (string l in (GalleryContext.Config.LayerRules ?? new List<LayerRule>())
-                     .Select(r => r.LayerName).Where(n => !string.IsNullOrWhiteSpace(n))
+                     .Select(r => r.LayerName)
+                     .Concat(Layers.Data.LayerStandardStore.Current.Layers.Select(s => s.Name))
+                     .Where(n => !string.IsNullOrWhiteSpace(n))
                      .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n))
                 LayerSuggestions.Add(l);
         }

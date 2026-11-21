@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.Colors;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using AutoCAD_CSharp_plug_in.Gallery.CadAdapter;
+using AutoCAD_CSharp_plug_in.Gallery.Layers.Data;
+
+namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Cad
+{
+    public class LayerApplyResult
+    {
+        public int Changed { get; set; }
+        /// <summary>因为是当前图层而无法冻结的图层名</summary>
+        public string SkippedCurrent { get; set; }
+    }
+
+    /// <summary>
+    /// 图层读写。面板处于应用程序上下文，修改都通过 CadContext.RunLocked 加锁执行；
+    /// 只有需要选择对象的 SetCurrentByPick 走命令上下文。
+    /// </summary>
+    public static class LayerService
+    {
+        // ---------------------------------------------------------------- 读取
+
+        public static List<LayerInfo> GetLayers(Database db)
+        {
+            var list = new List<LayerInfo>();
+            if (db == null) return list;
+
+            using (Transaction tr = db.TransactionManager.StartOpenCloseTransaction())
+            {
+                var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                try
+                {
+                    lt.GenerateUsageData();
+                }
+                catch (Autodesk.AutoCAD.Runtime.Exception)
+                {
+                    // 个别图纸会失败，此时“是否使用”以 IsUsed 的默认值为准
+                }
+                ObjectId current = db.Clayer;
+                foreach (ObjectId id in lt)
+                {
+                    var layer = (LayerTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                    if (layer.IsDependent || layer.IsErased) continue;
+
+                    var ltr = layer.LinetypeObjectId.IsNull ? null : tr.GetObject(layer.LinetypeObjectId, OpenMode.ForRead) as LinetypeTableRecord;
+                    list.Add(new LayerInfo
+                    {
+                        Id = id,
+                        Name = layer.Name,
+                        IsOff = layer.IsOff,
+                        IsFrozen = layer.IsFrozen,
+                        IsLocked = layer.IsLocked,
+                        IsPlottable = layer.IsPlottable,
+                        Color = layer.Color,
+                        Linetype = ltr?.Name ?? "Continuous",
+                        LinetypeId = layer.LinetypeObjectId,
+                        LineWeight = (int)layer.LineWeight,
+                        Transparency = ToPercent(layer.Transparency),
+                        VpFreeze = layer.ViewportVisibilityDefault,
+                        Description = layer.Description,
+                        IsCurrent = id == current,
+                        IsUsed = id == current || SafeIsUsed(layer),
+                    });
+                }
+                tr.Commit();
+            }
+            list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            return list;
+        }
+
+        private static bool SafeIsUsed(LayerTableRecord layer)
+        {
+            if (layer.Name == "0" || layer.Name.Equals("Defpoints", StringComparison.OrdinalIgnoreCase)) return true;
+            try
+            {
+                return layer.IsUsed;
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                return true;
+            }
+        }
+
+        public static int ToPercent(Transparency t)
+        {
+            if (!t.IsByAlpha) return 0;
+            return (int)Math.Round((255 - t.Alpha) * 100.0 / 255);
+        }
+
+        public static Transparency FromPercent(int percent)
+        {
+            percent = Math.Max(0, Math.Min(90, percent));
+            return new Transparency((byte)Math.Round(255 * (100 - percent) / 100.0));
+        }
+
+        // ---------------------------------------------------------------- 批量修改
+
+        /// <summary>
+        /// 在一个事务里对 ids 中的图层执行 change。freezes=true 表示本次修改会冻结图层：当前图层自动跳过。
+        /// regen=true 时修改后重生成（冻结 / 解冻 / 新视口冻结需要）。
+        /// </summary>
+        public static LayerApplyResult Apply(IEnumerable<ObjectId> ids, Action<LayerTableRecord> change, bool freezes = false, bool regen = false)
+        {
+            var result = new LayerApplyResult();
+            CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    foreach (ObjectId id in ids.Distinct())
+                    {
+                        if (id.IsNull || id.IsErased || id.Database != db) continue;
+                        var layer = (LayerTableRecord)tr.GetObject(id, OpenMode.ForWrite);
+                        if (freezes && id == db.Clayer)
+                        {
+                            result.SkippedCurrent = layer.Name;
+                            continue;
+                        }
+                        change(layer);
+                        result.Changed++;
+                    }
+                    tr.Commit();
+                }
+                if (regen && result.Changed > 0) doc.Editor.Regen();
+            });
+            return result;
+        }
+
+        public static void SetColor(IEnumerable<ObjectId> ids, Color color) => Apply(ids, l => l.Color = color);
+
+        public static void SetLinetype(IEnumerable<ObjectId> ids, ObjectId linetypeId) => Apply(ids, l => l.LinetypeObjectId = linetypeId);
+
+        public static void SetLineWeight(IEnumerable<ObjectId> ids, LineWeight lw) => Apply(ids, l => l.LineWeight = lw);
+
+        public static void SetTransparency(IEnumerable<ObjectId> ids, int percent)
+        {
+            Transparency t = FromPercent(percent);
+            Apply(ids, l => l.Transparency = t);
+        }
+
+        public static void SetDescription(IEnumerable<ObjectId> ids, string description) =>
+            Apply(ids, l => l.Description = description ?? "");
+
+        /// <summary>只显示 keep 中的图层（其余关闭）；当前图层不在其中时，把第一个改为当前</summary>
+        public static void Isolate(ICollection<ObjectId> keep)
+        {
+            if (keep.Count == 0) return;
+            var keepSet = new HashSet<ObjectId>(keep);
+            CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    foreach (ObjectId id in lt)
+                    {
+                        var layer = (LayerTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                        if (layer.IsDependent) continue;
+                        bool off = !keepSet.Contains(id);
+                        if (layer.IsOff == off && (off || !layer.IsFrozen)) continue;
+                        layer.UpgradeOpen();
+                        layer.IsOff = off;
+                        if (!off && layer.IsFrozen) layer.IsFrozen = false;
+                    }
+                    if (!keepSet.Contains(db.Clayer)) db.Clayer = keep.First();
+                    tr.Commit();
+                }
+                doc.Editor.Regen();
+            });
+        }
+
+        // ---------------------------------------------------------------- 新建 / 当前图层
+
+        /// <summary>按规格设置图层属性（说明为空时保留原说明）</summary>
+        public static void ApplySpec(Transaction tr, Database db, LayerTableRecord layer, LayerSpec spec)
+        {
+            layer.Color = Color.FromColorIndex(ColorMethod.ByAci, spec.ColorIndex <= 0 || spec.ColorIndex > 255 ? (short)7 : spec.ColorIndex);
+            ObjectId ltId = CadLayerHelper.EnsureLinetype(tr, db, spec.Linetype);
+            if (!ltId.IsNull) layer.LinetypeObjectId = ltId;
+            layer.LineWeight = ToLineWeight(spec.LineWeight);
+            layer.Transparency = FromPercent(spec.Transparency);
+            layer.IsPlottable = spec.Plottable;
+            layer.ViewportVisibilityDefault = spec.VpFreeze;
+            if (!string.IsNullOrWhiteSpace(spec.Description)) layer.Description = spec.Description;
+        }
+
+        public static LineWeight ToLineWeight(int value) =>
+            Enum.IsDefined(typeof(LineWeight), value) ? (LineWeight)value : LineWeight.ByLineWeightDefault;
+
+        /// <summary>创建图层（已存在时不改属性），返回新建的数量</summary>
+        public static int Create(IEnumerable<LayerSpec> specs, string setCurrentName)
+        {
+            int created = 0;
+            CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    foreach (LayerSpec spec in specs)
+                    {
+                        if (lt.Has(spec.Name)) continue;
+                        var layer = new LayerTableRecord { Name = spec.Name };
+                        ApplySpec(tr, db, layer, spec);
+                        if (!lt.IsWriteEnabled) lt.UpgradeOpen();
+                        lt.Add(layer);
+                        tr.AddNewlyCreatedDBObject(layer, true);
+                        created++;
+                    }
+                    if (!string.IsNullOrEmpty(setCurrentName) && lt.Has(setCurrentName))
+                        MakeCurrent(tr, db, lt[setCurrentName]);
+                    tr.Commit();
+                }
+            });
+            return created;
+        }
+
+        public static void SetCurrent(ObjectId id)
+        {
+            CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                if (id.IsNull || id.Database != db) return;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    MakeCurrent(tr, db, id);
+                    tr.Commit();
+                }
+            });
+        }
+
+        /// <summary>冻结的图层不能置为当前，先解冻；关闭的图层顺便打开</summary>
+        private static void MakeCurrent(Transaction tr, Database db, ObjectId id)
+        {
+            var layer = (LayerTableRecord)tr.GetObject(id, OpenMode.ForRead);
+            if (layer.IsFrozen || layer.IsOff)
+            {
+                layer.UpgradeOpen();
+                layer.IsFrozen = false;
+                layer.IsOff = false;
+            }
+            db.Clayer = id;
+        }
+
+        /// <summary>选择一个对象，把它所在的图层置为当前（会切到命令上下文）</summary>
+        public static void SetCurrentByPick()
+        {
+            CadContext.RunInCommandContext(doc =>
+            {
+                Editor ed = doc.Editor;
+                PromptEntityResult res = ed.GetEntity("\n选择对象，将其所在图层置为当前: ");
+                if (res.Status != PromptStatus.OK) return;
+
+                Database db = doc.Database;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    var ent = (Entity)tr.GetObject(res.ObjectId, OpenMode.ForRead);
+                    MakeCurrent(tr, db, ent.LayerId);
+                    tr.Commit();
+                    ed.WriteMessage($"\n[图层] 当前图层：{ent.Layer}");
+                }
+            });
+        }
+
+        /// <summary>按 旧名→新名 改图纸中的图层名；新名已存在的跳过，返回改名数量和被跳过的旧名</summary>
+        public static int Rename(IDictionary<string, string> renames, out List<string> conflicts)
+        {
+            int n = 0;
+            var skipped = new List<string>();
+            CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    // 先全部改成临时名再改成目标名，支持两个图层互换名称
+                    var pending = new List<Tuple<LayerTableRecord, string>>();
+                    foreach (KeyValuePair<string, string> kv in renames)
+                    {
+                        if (!lt.Has(kv.Key) || string.Equals(kv.Key, kv.Value, StringComparison.OrdinalIgnoreCase)) continue;
+                        bool targetFree = !lt.Has(kv.Value) || renames.ContainsKey(kv.Value);
+                        if (!targetFree || !CadLayerHelper.IsValidName(kv.Value))
+                        {
+                            skipped.Add(kv.Key);
+                            continue;
+                        }
+                        var layer = (LayerTableRecord)tr.GetObject(lt[kv.Key], OpenMode.ForWrite);
+                        layer.Name = "ZMTMP_" + Guid.NewGuid().ToString("N");
+                        pending.Add(Tuple.Create(layer, kv.Value));
+                    }
+                    foreach (Tuple<LayerTableRecord, string> p in pending)
+                    {
+                        p.Item1.Name = p.Item2;
+                        n++;
+                    }
+                    tr.Commit();
+                }
+            });
+            conflicts = skipped;
+            return n;
+        }
+
+        // ---------------------------------------------------------------- 标准
+
+        /// <summary>补齐图纸中缺少的标准图层；statuses 不为空时只补这些状态前缀</summary>
+        public static int EnsureStandardLayers(LayerStandard std, ICollection<string> statuses = null)
+        {
+            IEnumerable<LayerSpec> specs = std.Layers;
+            if (statuses != null && statuses.Count > 0)
+            {
+                var set = new HashSet<string>(statuses, StringComparer.OrdinalIgnoreCase);
+                specs = specs.Where(s => LayerNameParts.TryParse(s.Name, out LayerNameParts p) && set.Contains(p.Status));
+            }
+            return Create(specs.Where(s => CadLayerHelper.IsValidName(s.Name)).ToList(), null);
+        }
+
+        /// <summary>把选中图层的属性恢复为标准值，返回修改数量（不在标准中的跳过）</summary>
+        public static int ApplyStandard(IEnumerable<LayerInfo> layers, LayerStandard std)
+        {
+            Dictionary<ObjectId, LayerSpec> map = layers
+                .Select(l => new { l.Id, Spec = std.Find(l.Name) })
+                .Where(x => x.Spec != null)
+                .ToDictionary(x => x.Id, x => x.Spec);
+            if (map.Count == 0) return 0;
+
+            int n = 0;
+            CadContext.RunLocked(doc =>
+            {
+                Database db = doc.Database;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    foreach (KeyValuePair<ObjectId, LayerSpec> kv in map)
+                    {
+                        var layer = (LayerTableRecord)tr.GetObject(kv.Key, OpenMode.ForWrite);
+                        ApplySpec(tr, db, layer, kv.Value);
+                        n++;
+                    }
+                    tr.Commit();
+                }
+                doc.Editor.Regen();
+            });
+            return n;
+        }
+    }
+}

@@ -41,7 +41,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.CadAdapter
             return id;
         }
 
-        private static ObjectId EnsureLinetype(Transaction tr, Database db, string linetype)
+        internal static ObjectId EnsureLinetype(Transaction tr, Database db, string linetype)
         {
             if (string.IsNullOrWhiteSpace(linetype)) return ObjectId.Null;
 

@@ -9,20 +9,25 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
         // 固定 GUID 让 AutoCAD 记住面板的位置、大小和停靠状态
         private static readonly Guid PaletteGuid = new Guid("3F6B2C71-8D4E-4A5B-9C1D-7E2F0A9B5C34");
 
+        private const int GalleryTab = 0;
+        private const int LayerTab = 1;
+
         private static PaletteSet _paletteSet;
         private static MainGalleryView _view;
+        private static Layers.UI.LayerManagerView _layerView;
 
         public static bool IsVisible => _paletteSet != null && _paletteSet.Visible;
 
         public static void Toggle()
         {
-            if (_paletteSet == null)
+            if (_paletteSet != null && _paletteSet.Visible && _activeTab == GalleryTab)
             {
-                Create();
-                _paletteSet.Visible = true;
+                _paletteSet.Visible = false;
                 return;
             }
-            _paletteSet.Visible = !_paletteSet.Visible;
+            Show();
+            _paletteSet.Activate(GalleryTab);
+            _activeTab = GalleryTab;
         }
 
         public static void Show()
@@ -30,6 +35,21 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
             if (_paletteSet == null) Create();
             _paletteSet.Visible = true;
         }
+
+        /// <summary>打开面板并切到“图层”页；已经显示在图层页时关闭面板</summary>
+        public static void ToggleLayers()
+        {
+            if (_paletteSet != null && _paletteSet.Visible && _activeTab == LayerTab)
+            {
+                _paletteSet.Visible = false;
+                return;
+            }
+            Show();
+            _paletteSet.Activate(LayerTab);
+            _activeTab = LayerTab;
+        }
+
+        private static int _activeTab = GalleryTab;
 
         private static void Create()
         {
@@ -43,6 +63,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
                 KeepFocus = true,
             };
             _paletteSet.AddVisual("图库", _view);
+            _layerView = new Layers.UI.LayerManagerView();
+            _paletteSet.AddVisual("图层", _layerView);
+            _paletteSet.PaletteActivated += (s, e) => _activeTab = e.Activated?.Name == "图层" ? LayerTab : GalleryTab;
 
             if (_paletteSet.Size.Width < 600 || _paletteSet.Size.Height < 460)
                 _paletteSet.Size = new System.Drawing.Size(960, 680);
