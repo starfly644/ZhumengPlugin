@@ -206,10 +206,11 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Cad
                     {
                         if (lt.Has(spec.Name)) continue;
                         var layer = new LayerTableRecord { Name = spec.Name };
-                        ApplySpec(tr, db, layer, spec);
                         if (!lt.IsWriteEnabled) lt.UpgradeOpen();
                         lt.Add(layer);
                         tr.AddNewlyCreatedDBObject(layer, true);
+                        // Description 存在 XData 里，图层必须先进数据库，否则 eNoDatabase
+                        ApplySpec(tr, db, layer, spec);
                         created++;
                     }
                     if (!string.IsNullOrEmpty(setCurrentName) && lt.Has(setCurrentName))

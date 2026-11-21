@@ -210,7 +210,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             foreach (CodeItem s in std.Statuses)
             {
                 var node = new LayerFilterNodeViewModel(LayerFilterKind.Status, s.DisplayName, s.Code);
-                foreach (CodeItem g in std.Groups)
+                foreach (CodeItem g in std.GroupsOf(s.Code))
                     node.Children.Add(new LayerFilterNodeViewModel(LayerFilterKind.Group, g.DisplayName, s.Code, g.Code));
                 Nodes.Add(node);
             }

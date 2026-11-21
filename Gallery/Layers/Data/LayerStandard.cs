@@ -166,6 +166,20 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Data
                   .Distinct(StringComparer.OrdinalIgnoreCase)
                   .ToList();
 
+        /// <summary>
+        /// 标准清单中该状态下实际用到的分组（按分组字典顺序）。
+        /// 该状态在清单里一个图层都没有时返回全部分组，便于新状态先建图层。
+        /// </summary>
+        public List<CodeItem> GroupsOf(string status)
+        {
+            var used = new HashSet<string>(
+                Layers.Select(l => LayerNameParts.TryParse(l.Name, out LayerNameParts p) ? p : null)
+                      .Where(p => p != null && LayerNameParts.SameText(p.Status, status))
+                      .Select(p => p.Group),
+                StringComparer.OrdinalIgnoreCase);
+            return used.Count == 0 ? Groups.ToList() : Groups.Where(g => used.Contains(g.Code)).ToList();
+        }
+
         /// <summary>新建非标准图层时的属性参考：同状态同分组的第一个标准图层，其次同分组任意状态</summary>
         public LayerSpec SuggestFor(LayerNameParts parts)
         {
