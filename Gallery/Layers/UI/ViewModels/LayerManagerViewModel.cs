@@ -55,6 +55,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             NodeActionCommand = new RelayCommand(p => NodeAction(p as string), p => SelectedNode != null);
             BatchCommand = new RelayCommand(p => Batch(p as string), p => _selected.Count > 0);
             DeleteCommand = new RelayCommand(DeleteLayers, () => _selected.Count > 0);
+            MoveObjectsHereCommand = new RelayCommand(
+                p => LayerService.MoveSelectionToLayer((p as LayerRowViewModel ?? _selected.FirstOrDefault()).Info.Id),
+                p => _selected.Count == 1 || p is LayerRowViewModel);
             ShowObjectsCommand = new RelayCommand(ShowObjects, () => _selected.Count > 0);
 
             LayerStandardStore.Changed += OnStandardChanged;
@@ -120,6 +123,14 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
 
         public int SelectedCount => _selected.Count;
 
+        /// <summary>列表中只选中一个属于 db 的图层时返回它，否则返回 Null</summary>
+        public ObjectId SingleSelectedLayer(Database db)
+        {
+            if (_selected.Count != 1) return ObjectId.Null;
+            ObjectId id = _selected[0].Info.Id;
+            return id.Database == db && !id.IsErased ? id : ObjectId.Null;
+        }
+
         public ICommand ToggleOnCommand { get; }
         public ICommand ToggleFreezeCommand { get; }
         public ICommand ToggleLockCommand { get; }
@@ -140,6 +151,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         public ICommand NodeActionCommand { get; }
         public ICommand BatchCommand { get; }
         public ICommand DeleteCommand { get; }
+        public ICommand MoveObjectsHereCommand { get; }
         public ICommand ShowObjectsCommand { get; }
 
         /// <summary>行集合被整体替换后触发，参数为替换前选中的图层名，供视图恢复选择</summary>

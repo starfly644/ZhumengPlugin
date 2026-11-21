@@ -18,6 +18,10 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
 
         public static bool IsVisible => _paletteSet != null && _paletteSet.Visible;
 
+        /// <summary>面板显示时，图层页里唯一选中的图层；没有时为 Null</summary>
+        public static Autodesk.AutoCAD.DatabaseServices.ObjectId SelectedLayer(Autodesk.AutoCAD.DatabaseServices.Database db) =>
+            IsVisible && _layerView != null ? _layerView.ViewModel.SingleSelectedLayer(db) : Autodesk.AutoCAD.DatabaseServices.ObjectId.Null;
+
         public static void Toggle()
         {
             if (_paletteSet != null && _paletteSet.Visible && _activeTab == GalleryTab)

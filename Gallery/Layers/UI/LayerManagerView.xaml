@@ -43,6 +43,7 @@
 
         <ContextMenu x:Key="RowMenu">
             <MenuItem Header="置为当前" Command="{Binding SetCurrentCommand}" FontWeight="Bold" />
+            <MenuItem Header="选对象改到此图层" Command="{Binding MoveObjectsHereCommand}" />
             <Separator />
             <MenuItem IsEnabled="False" Header="{Binding SelectedCount}" HeaderStringFormat="批量设置选中的 {0} 个图层：" />
             <MenuItem Header="开 / 关">
@@ -86,6 +87,8 @@
                 <Button Content="新建图层" Command="{Binding NewLayerCommand}" FontWeight="Bold" />
                 <Button Content="置为当前" Command="{Binding SetCurrentCommand}" />
                 <Button Content="选对象置为当前" Command="{Binding PickCurrentCommand}" />
+                <Button Content="选对象改到此层" Command="{Binding MoveObjectsHereCommand}"
+                        ToolTip="在图中选择对象（或使用已预选的对象），改到列表中选中的图层；只能选一个图层" />
                 <Button Content="查看图层对象" Command="{Binding ShowObjectsCommand}" ToolTip="列出选中图层上的对象和其他引用，并可在图中突出显示" />
                 <Button Content="删除图层" Command="{Binding DeleteCommand}" ToolTip="删除选中的图层；有对象的图层可先把对象移到其他图层，当前图层会先切换" />
                 <Button Content="补齐标准图层" Command="{Binding EnsureStandardCommand}" />

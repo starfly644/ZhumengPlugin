@@ -437,6 +437,61 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.Cad
             return n;
         }
 
+        /// <summary>
+        /// 选择对象并改到指定图层（会切到命令上下文）。已有预选对象时直接使用。
+        /// 锁定图层上的对象不会被选中，因此不会被修改。
+        /// </summary>
+        public static void MoveSelectionToLayer(ObjectId layerId)
+        {
+            CadContext.RunInCommandContext(doc =>
+            {
+                Editor ed = doc.Editor;
+                Database db = doc.Database;
+                if (layerId.IsNull || layerId.IsErased || layerId.Database != db) return;
+
+                string layerName;
+                bool hidden;
+                using (Transaction tr = db.TransactionManager.StartOpenCloseTransaction())
+                {
+                    var layer = (LayerTableRecord)tr.GetObject(layerId, OpenMode.ForRead);
+                    layerName = layer.Name;
+                    hidden = layer.IsOff || layer.IsFrozen;
+                    tr.Commit();
+                }
+
+                PromptSelectionResult res = ed.SelectImplied();
+                if (res.Status != PromptStatus.OK || res.Value == null || res.Value.Count == 0)
+                {
+                    var opts = new PromptSelectionOptions { MessageForAdding = $"\n选择要改到图层“{layerName}”的对象: " };
+                    res = ed.GetSelection(opts);
+                }
+                if (res.Status != PromptStatus.OK) return;
+
+                int n = ChangeLayer(db, res.Value.GetObjectIds(), layerId);
+                ed.SetImpliedSelection(new ObjectId[0]);
+                ed.WriteMessage($"\n[图层] 已将 {n} 个对象改到图层：{layerName}" +
+                                (hidden ? "（该图层已关闭或冻结，对象将不可见）" : ""));
+            });
+        }
+
+        /// <summary>把对象改到指定图层，返回实际修改的数量（调用方负责文档锁）</summary>
+        public static int ChangeLayer(Database db, IEnumerable<ObjectId> ids, ObjectId layerId)
+        {
+            int n = 0;
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                foreach (ObjectId id in ids)
+                {
+                    if (!(tr.GetObject(id, OpenMode.ForRead) is Entity ent) || ent.LayerId == layerId) continue;
+                    ent.UpgradeOpen();
+                    ent.LayerId = layerId;
+                    n++;
+                }
+                tr.Commit();
+            }
+            return n;
+        }
+
         /// <summary>按 旧名→新名 改图纸中的图层名；新名已存在的跳过，返回改名数量和被跳过的旧名</summary>
         public static int Rename(IDictionary<string, string> renames, out List<string> conflicts)
         {
