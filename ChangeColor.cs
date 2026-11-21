@@ -2,7 +2,6 @@
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
-using Autodesk.AutoCAD.Colors;
 
 // 注册命令类（只需1次）
 [assembly: CommandClass(typeof(AutoCAD_CSharp_plug_in.ChangeColor))]
