@@ -53,6 +53,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             EditCodesCommand = new RelayCommand(() => EditStandard(LayerStandardDialog.CodesTab));
             RefreshCommand = new RelayCommand(Reload);
             NodeActionCommand = new RelayCommand(p => NodeAction(p as string), p => SelectedNode != null);
+            BatchCommand = new RelayCommand(p => Batch(p as string), p => _selected.Count > 0);
 
             LayerStandardStore.Changed += OnStandardChanged;
             _watcher = new LayerWatcher();
@@ -135,6 +136,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         public ICommand EditCodesCommand { get; }
         public ICommand RefreshCommand { get; }
         public ICommand NodeActionCommand { get; }
+        public ICommand BatchCommand { get; }
 
         /// <summary>行集合被整体替换后触发，参数为替换前选中的图层名，供视图恢复选择</summary>
         public event EventHandler<IList<string>> RowsReplaced;
@@ -307,10 +309,13 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             });
         }
 
+        // row 为 null 时作用于全部选中行，对话框初值取第一行
+
         private void PickColor(LayerRowViewModel row)
         {
-            if (row == null) return;
-            var dlg = new AcWindows.ColorDialog { Color = row.Info.Color, IncludeByBlockByLayer = false };
+            LayerRowViewModel first = row ?? _selected.FirstOrDefault();
+            if (first == null) return;
+            var dlg = new AcWindows.ColorDialog { Color = first.Info.Color, IncludeByBlockByLayer = false };
             if (dlg.ShowDialog() != WinForms.DialogResult.OK) return;
             DialogHelper.Try(() => LayerService.SetColor(Ids(Targets(row)), dlg.Color));
         }
@@ -318,13 +323,14 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         private void PickLinetype(LayerRowViewModel row)
         {
             Document doc = CadContext.ActiveDocument;
-            if (row == null || doc == null) return;
+            LayerRowViewModel first = row ?? _selected.FirstOrDefault();
+            if (first == null || doc == null) return;
 
             ObjectId linetypeId;
             // 对话框里可以加载线型，需要文档锁
             using (doc.LockDocument())
             {
-                var dlg = new AcWindows.LinetypeDialog { IncludeByBlockByLayer = false, Linetype = row.Info.LinetypeId };
+                var dlg = new AcWindows.LinetypeDialog { IncludeByBlockByLayer = false, Linetype = first.Info.LinetypeId };
                 if (dlg.ShowDialog() != WinForms.DialogResult.OK) return;
                 linetypeId = dlg.Linetype;
             }
@@ -333,14 +339,69 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
 
         private void PickLineWeight(LayerRowViewModel row)
         {
-            if (row == null) return;
+            LayerRowViewModel first = row ?? _selected.FirstOrDefault();
+            if (first == null) return;
             var dlg = new AcWindows.LineWeightDialog
             {
                 IncludeByBlockByLayer = false,
-                LineWeight = LayerService.ToLineWeight(row.Info.LineWeight),
+                LineWeight = LayerService.ToLineWeight(first.Info.LineWeight),
             };
             if (dlg.ShowDialog() != WinForms.DialogResult.OK) return;
             DialogHelper.Try(() => LayerService.SetLineWeight(Ids(Targets(row)), dlg.LineWeight));
+        }
+
+        // ---------------------------------------------------------------- 选中行批量设置
+
+        private void Batch(string action)
+        {
+            List<LayerRowViewModel> rows = _selected.ToList();
+            if (rows.Count == 0 || string.IsNullOrEmpty(action)) return;
+            List<ObjectId> ids = Ids(rows);
+
+            switch (action)
+            {
+                case "color": PickColor(null); return;
+                case "linetype": PickLinetype(null); return;
+                case "lineweight": PickLineWeight(null); return;
+                case "transparency":
+                    string t = PromptDialog.Ask("批量设置透明度", $"选中 {rows.Count} 个图层，透明度（0~90）：", rows[0].Transparency.ToString());
+                    if (t == null) return;
+                    if (!int.TryParse(t, out int percent) || percent < 0 || percent > 90)
+                    {
+                        DialogHelper.Error("透明度应为 0~90 的整数。");
+                        return;
+                    }
+                    if (DialogHelper.Try(() => LayerService.SetTransparency(ids, percent)))
+                        StatusText = $"已将 {rows.Count} 个图层的透明度设为 {percent}";
+                    return;
+                case "description":
+                    string d = PromptDialog.Ask("批量设置说明", $"选中 {rows.Count} 个图层，说明（留空则清除）：", rows[0].Description, allowEmpty: true);
+                    if (d == null) return;
+                    if (DialogHelper.Try(() => LayerService.SetDescription(ids, d)))
+                        StatusText = $"已设置 {rows.Count} 个图层的说明";
+                    return;
+            }
+
+            DialogHelper.Try(() =>
+            {
+                LayerApplyResult r;
+                switch (action)
+                {
+                    case "on": r = LayerService.Apply(ids, l => l.IsOff = false); break;
+                    case "off": r = LayerService.Apply(ids, l => l.IsOff = true); break;
+                    case "freeze": r = LayerService.Apply(ids, l => l.IsFrozen = true, freezes: true, regen: true); break;
+                    case "thaw": r = LayerService.Apply(ids, l => l.IsFrozen = false, regen: true); break;
+                    case "lock": r = LayerService.Apply(ids, l => l.IsLocked = true); break;
+                    case "unlock": r = LayerService.Apply(ids, l => l.IsLocked = false); break;
+                    case "plot": r = LayerService.Apply(ids, l => l.IsPlottable = true); break;
+                    case "noplot": r = LayerService.Apply(ids, l => l.IsPlottable = false); break;
+                    case "vpfreeze": r = LayerService.Apply(ids, l => l.ViewportVisibilityDefault = true); break;
+                    case "vpthaw": r = LayerService.Apply(ids, l => l.ViewportVisibilityDefault = false); break;
+                    default: return;
+                }
+                StatusText = $"已处理 {r.Changed} 个图层" +
+                             (r.SkippedCurrent != null ? $"（当前图层 {r.SkippedCurrent} 不能冻结，已跳过）" : "");
+            });
         }
 
         private void OnTransparencyEdited(LayerRowViewModel row, int percent) =>

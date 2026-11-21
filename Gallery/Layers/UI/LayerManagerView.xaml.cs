@@ -38,6 +38,19 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI
         private void OnGridSelectionChanged(object sender, SelectionChangedEventArgs e) =>
             ViewModel.SetSelectedRows(LayerGrid.SelectedItems.OfType<LayerRowViewModel>());
 
+        // 多选后点已选中行里的开关 / 颜色等按钮：表格默认会先把选择收成这一行，
+        // 这里拦下鼠标按下、保留多选，直接执行按钮命令，使修改作用于全部选中行
+        private void OnGridPreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (LayerGrid.SelectedItems.Count < 2 || Keyboard.Modifiers != ModifierKeys.None) return;
+            var button = FindAncestor<ButtonBase>(e.OriginalSource as DependencyObject);
+            DataGridRow row = FindAncestor<DataGridRow>(button);
+            if (button?.Command == null || row == null || !row.IsSelected) return;
+
+            e.Handled = true;
+            if (button.Command.CanExecute(button.CommandParameter)) button.Command.Execute(button.CommandParameter);
+        }
+
         // 双击名称等只读单元格：置为当前；双击可编辑单元格（透明度、说明）仍是进入编辑
         private void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
         {

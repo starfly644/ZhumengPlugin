@@ -44,6 +44,33 @@
         <ContextMenu x:Key="RowMenu">
             <MenuItem Header="置为当前" Command="{Binding SetCurrentCommand}" FontWeight="Bold" />
             <Separator />
+            <MenuItem IsEnabled="False" Header="{Binding SelectedCount}" HeaderStringFormat="批量设置选中的 {0} 个图层：" />
+            <MenuItem Header="开 / 关">
+                <MenuItem Header="打开" Command="{Binding BatchCommand}" CommandParameter="on" />
+                <MenuItem Header="关闭" Command="{Binding BatchCommand}" CommandParameter="off" />
+            </MenuItem>
+            <MenuItem Header="冻结 / 解冻">
+                <MenuItem Header="冻结" Command="{Binding BatchCommand}" CommandParameter="freeze" />
+                <MenuItem Header="解冻" Command="{Binding BatchCommand}" CommandParameter="thaw" />
+            </MenuItem>
+            <MenuItem Header="锁定 / 解锁">
+                <MenuItem Header="锁定" Command="{Binding BatchCommand}" CommandParameter="lock" />
+                <MenuItem Header="解锁" Command="{Binding BatchCommand}" CommandParameter="unlock" />
+            </MenuItem>
+            <MenuItem Header="打印 / 不打印">
+                <MenuItem Header="打印" Command="{Binding BatchCommand}" CommandParameter="plot" />
+                <MenuItem Header="不打印" Command="{Binding BatchCommand}" CommandParameter="noplot" />
+            </MenuItem>
+            <MenuItem Header="新视口冻结">
+                <MenuItem Header="新视口冻结" Command="{Binding BatchCommand}" CommandParameter="vpfreeze" />
+                <MenuItem Header="新视口解冻" Command="{Binding BatchCommand}" CommandParameter="vpthaw" />
+            </MenuItem>
+            <MenuItem Header="颜色..." Command="{Binding BatchCommand}" CommandParameter="color" />
+            <MenuItem Header="线型..." Command="{Binding BatchCommand}" CommandParameter="linetype" />
+            <MenuItem Header="线宽..." Command="{Binding BatchCommand}" CommandParameter="lineweight" />
+            <MenuItem Header="透明度..." Command="{Binding BatchCommand}" CommandParameter="transparency" />
+            <MenuItem Header="说明..." Command="{Binding BatchCommand}" CommandParameter="description" />
+            <Separator />
             <MenuItem Header="按标准修复" Command="{Binding ApplyStandardCommand}" />
             <MenuItem Header="写回标准" Command="{Binding WriteBackCommand}" />
         </ContextMenu>
@@ -122,7 +149,8 @@
                       GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEE" BorderThickness="0"
                       RowHeight="22" EnableRowVirtualization="True"
                       ContextMenu="{StaticResource RowMenu}"
-                      SelectionChanged="OnGridSelectionChanged" MouseDoubleClick="OnGridDoubleClick">
+                      SelectionChanged="OnGridSelectionChanged" MouseDoubleClick="OnGridDoubleClick"
+                      PreviewMouseLeftButtonDown="OnGridPreviewMouseDown">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="当前" Binding="{Binding CurrentGlyph}" IsReadOnly="True" Width="36">
                         <DataGridTextColumn.ElementStyle>

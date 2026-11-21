@@ -13,13 +13,13 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
             Loaded += (s, e) => { InputBox.Focus(); InputBox.SelectAll(); };
         }
 
-        /// <summary>取消或输入为空时返回 null</summary>
-        public static string Ask(string title, string label, string value = null)
+        /// <summary>取消时返回 null；输入为空时 allowEmpty 为 true 返回 ""，否则返回 null</summary>
+        public static string Ask(string title, string label, string value = null, bool allowEmpty = false)
         {
             var dlg = new PromptDialog(title, label, value);
             if (!DialogHelper.ShowDialog(dlg)) return null;
-            string text = dlg.InputBox.Text?.Trim();
-            return string.IsNullOrEmpty(text) ? null : text;
+            string text = dlg.InputBox.Text?.Trim() ?? "";
+            return text.Length == 0 && !allowEmpty ? null : text;
         }
 
         private void OnOk(object sender, RoutedEventArgs e) => DialogResult = true;
