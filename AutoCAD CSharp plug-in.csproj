@@ -109,6 +109,7 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="BlockEdit.cs" />
     <Compile Include="BreakCurve.cs" />
     <Compile Include="ChangeColor.cs" />
     <Compile Include="FinalSurface.cs" />
