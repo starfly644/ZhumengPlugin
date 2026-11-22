@@ -112,6 +112,8 @@
     <Compile Include="BreakCurve.cs" />
     <Compile Include="ChangeColor.cs" />
     <Compile Include="FinalSurface.cs" />
+    <Compile Include="JoinToPolyline.cs" />
+    <Compile Include="LayerPrompt.cs" />
     <Compile Include="myCommands.Designer.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>

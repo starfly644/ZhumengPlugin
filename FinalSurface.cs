@@ -55,7 +55,7 @@ namespace AutoCAD_CSharp_plug_in
                 string layerName;
                 using (Transaction tr = db.TransactionManager.StartTransaction())
                 {
-                    ObjectId layerId = settings.IsCurrentLayer ? db.Clayer : EnsureLayerExists(tr, db, settings.LayerName);
+                    ObjectId layerId = settings.IsCurrentLayer ? db.Clayer : LayerPrompt.EnsureLayer(tr, db, settings.LayerName);
                     layerName = ((LayerTableRecord)tr.GetObject(layerId, OpenMode.ForRead)).Name;
                     var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
                     foreach (Polyline pl in keep)
@@ -159,68 +159,15 @@ namespace AutoCAD_CSharp_plug_in
 
         private static bool PromptLayerSetting(Editor ed, Database db, FinalSurfaceSettings settings)
         {
-            var opt = new PromptEntityOptions("");
-            opt.SetMessageAndKeywords(
-                $"\n请设置默认图层或选择图形 [输入名称(N)/当前图层(C)] <{settings.LayerText}>: ", "N C");
-            opt.AllowNone = true;
-            opt.AllowObjectOnLockedLayer = true;
-
-            PromptEntityResult res = ed.GetEntity(opt);
-            switch (res.Status)
-            {
-                case PromptStatus.OK:
-                    using (Transaction tr = db.TransactionManager.StartOpenCloseTransaction())
-                    {
-                        var ent = (Entity)tr.GetObject(res.ObjectId, OpenMode.ForRead);
-                        settings.UseCurrentLayer = false;
-                        settings.LayerName = ent.Layer;
-                        tr.Commit();
-                    }
-                    break;
-                case PromptStatus.Keyword:
-                    if (res.StringResult == "C")
-                    {
-                        settings.UseCurrentLayer = true;
-                    }
-                    else
-                    {
-                        if (!PromptLayerName(ed, settings, out string name)) return false;
-                        if (name == null) return true;
-                        settings.UseCurrentLayer = false;
-                        settings.LayerName = name;
-                    }
-                    break;
-                case PromptStatus.None:
-                    return true;
-                default:
-                    return false;
-            }
+            LayerAnswer a = LayerPrompt.Ask(ed, db,
+                $"\n请设置默认图层或选择图形 [输入名称(N)/当前图层(C)] <{settings.LayerText}>: ", "N C",
+                settings.IsCurrentLayer ? null : settings.LayerName);
+            if (a.Cancelled) return false;
+            if (a.UseCurrent) settings.UseCurrentLayer = true;
+            else if (a.LayerName != null) { settings.UseCurrentLayer = false; settings.LayerName = a.LayerName; }
+            else return true;
 
             ed.WriteMessage($"\n默认图层：{settings.LayerText}");
-            return true;
-        }
-
-        // 用户按 Esc 时返回 false；名称为空或非法时 name 为 null
-        private static bool PromptLayerName(Editor ed, FinalSurfaceSettings settings, out string name)
-        {
-            name = null;
-            var opt = new PromptStringOptions("\n输入图层名称: ") { AllowSpaces = true };
-            if (!settings.IsCurrentLayer) opt.Message = $"\n输入图层名称 <{settings.LayerName}>: ";
-            PromptResult res = ed.GetString(opt);
-            if (res.Status != PromptStatus.OK) return false;
-
-            string input = res.StringResult.Trim();
-            if (input.Length == 0) return true;
-            try
-            {
-                SymbolUtilityServices.ValidateSymbolName(input, false);
-            }
-            catch (System.Exception)
-            {
-                ed.WriteMessage($"\n图层名 \"{input}\" 包含非法字符。");
-                return true;
-            }
-            name = input;
             return true;
         }
 
@@ -256,18 +203,6 @@ namespace AutoCAD_CSharp_plug_in
         private static void DisposeAll(List<Polyline> plines)
         {
             foreach (Polyline pl in plines) pl.Dispose();
-        }
-
-        private static ObjectId EnsureLayerExists(Transaction tr, Database db, string layerName)
-        {
-            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            if (lt.Has(layerName)) return lt[layerName];
-
-            lt.UpgradeOpen();
-            var layer = new LayerTableRecord { Name = layerName };
-            ObjectId id = lt.Add(layer);
-            tr.AddNewlyCreatedDBObject(layer, true);
-            return id;
         }
 
         /// <summary>预览鼠标所在一侧的偏移线，单击或回车确定</summary>
