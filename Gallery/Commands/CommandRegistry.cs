@@ -67,7 +67,11 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
 
         public static void Initialize() => ReportWarnings(Apply(CommandConfigStore.Current));
 
-        /// <summary>按配置重新注册全部命令，返回被跳过的命令说明</summary>
+        /// <summary>
+        /// 按配置重新注册全部命令，返回被跳过的命令说明。
+        /// 不检查与外部命令重名：IsCommandNameInUse 每次约 150ms，几百个命令会卡住几十秒；
+        /// 用户改的名字已在命令设置对话框里检查过。
+        /// </summary>
         public static List<string> Apply(CommandConfig cfg)
         {
             Unregister();
@@ -122,13 +126,6 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
                 warnings.Add($"{name}（{title}）：与本插件的其他命令重名，已跳过");
                 return false;
             }
-            string inUse = InUseBy(name);
-            if (inUse != null)
-            {
-                warnings.Add($"{name}（{title}）：与{inUse}重名，已跳过");
-                return false;
-            }
-            used.Add(name);
 
             CommandCallback cb = () =>
             {
@@ -141,7 +138,16 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
                     AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage($"\n[筑梦] {name} 出错：{ex.Message}");
                 }
             };
-            Utils.AddCommand(Group, name, name, flags, cb);
+            try
+            {
+                Utils.AddCommand(Group, name, name, flags, cb);
+            }
+            catch (System.Exception ex)
+            {
+                warnings.Add($"{name}（{title}）：注册失败，{ex.Message}");
+                return false;
+            }
+            used.Add(name);
             Callbacks.Add(cb);
             Registered.Add(name);
             return true;

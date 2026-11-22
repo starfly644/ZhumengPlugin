@@ -125,7 +125,8 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
             var errors = new List<string>();
             var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            void Check(string name, string title)
+            // InUseBy 每次约 150ms，改色命令有 257 个，只做格式和插件内重名检查
+            void Check(string name, string title, bool checkExternal = true)
             {
                 string error = CommandRegistry.ValidateName(name);
                 if (error != null)
@@ -139,6 +140,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
                     return;
                 }
                 owners[name] = title;
+                if (!checkExternal) return;
                 string inUse = CommandRegistry.InUseBy(name);
                 if (inUse != null) errors.Add($"“{name}”（{title}）：与{inUse}重名");
             }
@@ -153,7 +155,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
                 if (ColorPrefix.Length > 0 && CommandRegistry.ValidateName(ColorPrefix + "1") != null)
                     errors.Add($"改色命令前缀“{ColorPrefix}”：{CommandRegistry.ValidateName(ColorPrefix + "1")}");
                 else
-                    for (int i = CommandRegistry.ColorMin; i <= CommandRegistry.ColorMax; i++) Check(ColorPrefix + i, CommandRegistry.ColorTitle(i));
+                    for (int i = CommandRegistry.ColorMin; i <= CommandRegistry.ColorMax; i++) Check(ColorPrefix + i, CommandRegistry.ColorTitle(i), false);
             }
             return errors;
         }
