@@ -58,6 +58,8 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
             new CommandDefinition { Id = "topolyline", Category = "绘图", Title = "合并为多段线（检查闭合）", DefaultName = "XXC",
                                     Flags = CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw,
                                     Run = () => new JoinToPolyline().Run() },
+            new CommandDefinition { Id = "wardrobe", Category = "绘图", Title = "衣柜（按靠墙侧生成）", DefaultName = "QW",
+                                    Flags = CommandFlags.Modal | CommandFlags.Redraw, Run = () => new Wardrobe().Run() },
             new CommandDefinition { Id = "block.basepoint", Category = "块", Title = "改块基点（图形位置不变）", DefaultName = "GJD",
                                     Flags = CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw,
                                     Run = () => new BlockBasePoint().Run() },
