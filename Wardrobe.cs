@@ -2,6 +2,7 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
+using AutoCAD_CSharp_plug_in.Gallery.CadAdapter;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +13,7 @@ using System.Text;
 
 namespace AutoCAD_CSharp_plug_in
 {
-    /// <summary>衣柜平面：按靠墙侧和默认深度向鼠标一侧生成，外框不画靠墙的边，内框缩进后分格打叉</summary>
+    /// <summary>衣柜平面：按靠墙侧和默认深度向鼠标一侧生成，外框内缩 30 为内框，按柜长分格打叉，生成为以柜体名称命名的块</summary>
     public class Wardrobe
     {
         public void Run()
@@ -25,25 +26,31 @@ namespace AutoCAD_CSharp_plug_in
 
             try
             {
-                if (!PromptWall(ed, db, settings, out Point3d wallStart, out Point3d wallEnd)) return;
+                if (!PromptWall(ed, out Point3d wallStart, out Point3d wallEnd)) return;
 
-                var opt = new WardrobeOptions
-                {
-                    BackOnWall = settings.BackOnWall,
-                    LeftOnWall = settings.LeftOnWall,
-                    RightOnWall = settings.RightOnWall
-                };
-                Vector3d toFront = PlaceByMouse(ed, settings, wallStart, wallEnd, opt);
+                Vector3d toFront = PlaceByMouse(ed, db, settings, wallStart, wallEnd);
                 if (toFront.IsZeroLength()) return;
 
-                settings.BackOnWall = opt.BackOnWall;
-                settings.LeftOnWall = opt.LeftOnWall;
-                settings.RightOnWall = opt.RightOnWall;
+                string height = PromptHeight(ed, settings);
+                if (height == null) return;
+                if (!PromptHeightValue(ed, settings, out double heightValue)) return;
+                string name = PromptName(ed, settings);
+                if (name == null) return;
+
+                var frame = new WardrobeBlockFrame(wallStart, wallEnd, toFront);
+                if (!PromptBasePoint(ed, frame.Corner, out Point3d basePoint)) return;
+
+                settings.Height = height;
+                settings.HeightValue = heightValue;
+                settings.Name = name;
                 WardrobeSettingsStore.Save(ed, settings);
 
-                List<Entity> ents = WardrobeGeometry.Build(wallStart, wallEnd, toFront, settings.Depth, opt);
-                string layerName = AddToDrawing(db, settings, ents);
-                ed.WriteMessage($"\n衣柜已生成 | 长度:{wallStart.DistanceTo(wallEnd):0.##} | 深度:{settings.Depth:0.##} | 图层:{layerName}");
+                string layerName = settings.LayerFor(height);
+                string blockName = CadBlockHelper.GetUniqueBlockName(db, name);
+                InsertAsBlock(db, blockName, layerName, wallStart, wallEnd, toFront, settings.Depth, height, heightValue, basePoint);
+                if (blockName != name) ed.WriteMessage($"\n已有名为“{name}”的块，新块命名为“{blockName}”。");
+                ed.WriteMessage($"\n衣柜已生成 | 衣柜名称：{blockName} | {height} {WardrobeSettings.HeightText(height)} | " +
+                                $"长度:{wallStart.DistanceTo(wallEnd):0.##} | 深度:{settings.Depth:0.##} | 高度:{heightValue:0.##} | 图层:{layerName}");
             }
             catch (System.Exception ex)
             {
@@ -51,78 +58,154 @@ namespace AutoCAD_CSharp_plug_in
             }
         }
 
-        private static string AddToDrawing(Database db, WardrobeSettings settings, List<Entity> ents)
+        /// <summary>
+        /// 新建块定义并在 basePoint 插入：块内图元在 0 层（颜色见 WardrobeGeometry.Build），块参照在 layerName 上。
+        /// 块内沿墙方向为 X、朝柜门方向为 Y，插入时按墙的方向旋转；带长度、宽度、高度三个属性。
+        /// </summary>
+        public static ObjectId InsertAsBlock(Database db, string blockName, string layerName,
+            Point3d wallStart, Point3d wallEnd, Vector3d toFront, double depth, string height, double heightValue, Point3d basePoint)
         {
+            var frame = new WardrobeBlockFrame(wallStart, wallEnd, toFront);
+            double length = wallStart.DistanceTo(wallEnd);
+            // 基点在块内的坐标，块内图元整体平移使它成为块原点
+            Vector3d shift = Point3d.Origin - frame.ToBlock(basePoint);
+            Matrix3d move = Matrix3d.Displacement(shift);
+
             using (Transaction tr = db.TransactionManager.StartTransaction())
             {
-                ObjectId layerId = settings.IsCurrentLayer ? db.Clayer : LayerPrompt.EnsureLayer(tr, db, settings.LayerName);
-                string layerName = ((LayerTableRecord)tr.GetObject(layerId, OpenMode.ForRead)).Name;
-                var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
-                foreach (Entity ent in ents)
+                ObjectId layerId = LayerPrompt.EnsureLayer(tr, db, layerName);
+                var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+                var def = new BlockTableRecord { Name = blockName, Origin = Point3d.Origin };
+                ObjectId defId = bt.Add(def);
+                tr.AddNewlyCreatedDBObject(def, true);
+
+                foreach (Entity ent in WardrobeGeometry.Build(Point3d.Origin, new Point3d(length, 0, 0), Vector3d.YAxis, depth, height))
                 {
+                    int color = ent.ColorIndex;
                     ent.SetDatabaseDefaults(db);
-                    ent.LayerId = layerId;
-                    ent.ColorIndex = 256;
+                    ent.Layer = "0";
+                    ent.ColorIndex = color;
                     ent.Linetype = "ByLayer";
                     ent.LineWeight = LineWeight.ByLayer;
-                    space.AppendEntity(ent);
+                    ent.TransformBy(move);
+                    def.AppendEntity(ent);
                     tr.AddNewlyCreatedDBObject(ent, true);
                 }
+
+                // 属性不显示，用于查看和统计；放在柜体中心
+                Point3d center = new Point3d(length / 2, depth / 2, 0) + shift;
+                var values = new[]
+                {
+                    new KeyValuePair<string, double>("长度", length),
+                    new KeyValuePair<string, double>("宽度", depth),
+                    new KeyValuePair<string, double>("高度", heightValue)
+                };
+                foreach (var kv in values)
+                {
+                    var att = new AttributeDefinition(center, kv.Value.ToString("0.##"), kv.Key, kv.Key, db.Textstyle)
+                    {
+                        Height = WardrobeGeometry.AttributeHeight,
+                        Invisible = true,
+                        Layer = "0"
+                    };
+                    def.AppendEntity(att);
+                    tr.AddNewlyCreatedDBObject(att, true);
+                }
+
+                var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
+                var br = new BlockReference(basePoint, defId) { Rotation = frame.Rotation };
+                br.SetDatabaseDefaults(db);
+                br.LayerId = layerId;
+                ObjectId refId = space.AppendEntity(br);
+                tr.AddNewlyCreatedDBObject(br, true);
+                CadBlockHelper.AddAttributes(tr, br, def);
                 tr.Commit();
-                return layerName;
+                return refId;
             }
+        }
+
+        /// <summary>块基点，回车取靠墙侧的角点（块内原点）；取消返回 false</summary>
+        private static bool PromptBasePoint(Editor ed, Point3d corner, out Point3d basePoint)
+        {
+            basePoint = corner;
+            Matrix3d ucs = ed.CurrentUserCoordinateSystem;
+            var ppo = new PromptPointOptions("\n指定块基点 <靠墙侧角点>: ")
+            {
+                AllowNone = true,
+                UseBasePoint = true,
+                BasePoint = corner.TransformBy(ucs.Inverse()),
+                UseDashedLine = true
+            };
+            PromptPointResult res = ed.GetPoint(ppo);
+            if (res.Status == PromptStatus.None) return true;
+            if (res.Status != PromptStatus.OK) { ed.WriteMessage("\n已取消"); return false; }
+            basePoint = res.Value.TransformBy(ucs);
+            return true;
+        }
+
+        /// <summary>柜体高度尺寸（写入“高度”属性），回车沿用上次的值；取消返回 false</summary>
+        private static bool PromptHeightValue(Editor ed, WardrobeSettings settings, out double value)
+        {
+            value = settings.HeightValue;
+            var opt = new PromptDoubleOptions($"\n请输入柜体高度尺寸 <{settings.HeightValue:0.##}>: ")
+            {
+                AllowNone = true,
+                AllowZero = false,
+                AllowNegative = false
+            };
+            PromptDoubleResult res = ed.GetDouble(opt);
+            if (res.Status == PromptStatus.OK) value = res.Value;
+            else if (res.Status != PromptStatus.None) { ed.WriteMessage("\n已取消"); return false; }
+            return true;
         }
 
         #region 选择靠墙侧
 
-        /// <summary>点选直线或多段线的一段，或输入 P 点两点；返回 WCS 坐标，取消返回 false</summary>
-        private static bool PromptWall(Editor ed, Database db, WardrobeSettings settings, out Point3d start, out Point3d end)
+        /// <summary>指定靠墙侧起点和终点，或输入 D 点选直线或多段线的一段；返回 WCS 坐标，取消返回 false</summary>
+        private static bool PromptWall(Editor ed, out Point3d start, out Point3d end)
         {
             start = end = Point3d.Origin;
             Matrix3d ucs = ed.CurrentUserCoordinateSystem;
+
+            var ppo = new PromptPointOptions("");
+            ppo.SetMessageAndKeywords("\n指定起点 [选择线段(D)]: ", "D");
+            PromptPointResult r1 = ed.GetPoint(ppo);
+            if (r1.Status == PromptStatus.OK)
+            {
+                if (PromptEndPoint(ed, ucs, r1.Value, out start, out end)) return true;
+                ed.WriteMessage("\n已取消");
+                return false;
+            }
+            if (r1.Status != PromptStatus.Keyword) { ed.WriteMessage("\n已取消"); return false; }
+
             while (true)
             {
-                var opt = new PromptEntityOptions("");
-                opt.SetMessageAndKeywords(
-                    $"\n选择靠墙侧或 [两点(P)/设置(S)] (深度:{settings.Depth:0.##}, 图层:{settings.LayerText}): ", "P S");
+                var opt = new PromptEntityOptions("\n选择线段: ");
                 opt.SetRejectMessage("\n请选择直线或多段线。");
                 opt.AddAllowedClass(typeof(Line), true);
                 opt.AddAllowedClass(typeof(Polyline), true);
                 opt.AllowObjectOnLockedLayer = true;
                 PromptEntityResult res = ed.GetEntity(opt);
-
-                if (res.Status == PromptStatus.Keyword)
-                {
-                    if (res.StringResult == "S")
-                    {
-                        if (!EditSettings(ed, db, settings)) { ed.WriteMessage("\n已取消"); return false; }
-                        continue;
-                    }
-                    if (PromptTwoPoints(ed, ucs, out start, out end)) return true;
-                    ed.WriteMessage("\n已取消");
-                    return false;
-                }
                 if (res.Status != PromptStatus.OK) { ed.WriteMessage("\n已取消"); return false; }
 
-                string error = GetPickedSegment(db, res.ObjectId, res.PickedPoint.TransformBy(ucs), out start, out end);
+                string error = GetPickedSegment(ed.Document.Database, res.ObjectId, res.PickedPoint.TransformBy(ucs), out start, out end);
                 if (error == null) return true;
                 ed.WriteMessage($"\n{error}");
             }
         }
 
-        private static bool PromptTwoPoints(Editor ed, Matrix3d ucs, out Point3d start, out Point3d end)
+        /// <summary>起点为 UCS 坐标，返回的两点为 WCS 坐标</summary>
+        private static bool PromptEndPoint(Editor ed, Matrix3d ucs, Point3d startUcs, out Point3d start, out Point3d end)
         {
             start = end = Point3d.Origin;
-            PromptPointResult r1 = ed.GetPoint("\n指定靠墙侧起点: ");
-            if (r1.Status != PromptStatus.OK) return false;
             while (true)
             {
-                var ppo = new PromptPointOptions("\n指定靠墙侧终点: ") { UseBasePoint = true, BasePoint = r1.Value, UseDashedLine = true };
+                var ppo = new PromptPointOptions("\n指定靠墙侧终点: ") { UseBasePoint = true, BasePoint = startUcs, UseDashedLine = true };
                 PromptPointResult r2 = ed.GetPoint(ppo);
                 if (r2.Status != PromptStatus.OK) return false;
-                if (r2.Value.DistanceTo(r1.Value) > WardrobeGeometry.Tol)
+                if (r2.Value.DistanceTo(startUcs) > WardrobeGeometry.Tol)
                 {
-                    start = r1.Value.TransformBy(ucs);
+                    start = startUcs.TransformBy(ucs);
                     end = r2.Value.TransformBy(ucs);
                     return true;
                 }
@@ -159,132 +242,103 @@ namespace AutoCAD_CSharp_plug_in
 
         #endregion
 
-        #region 预览和关键字
+        #region 预览、高度和名称
 
-        /// <summary>预览并处理 B/Z/Y/Q，返回柜体朝向（墙指向柜门的单位向量），取消返回零向量</summary>
-        private static Vector3d PlaceByMouse(Editor ed, WardrobeSettings settings, Point3d wallStart, Point3d wallEnd, WardrobeOptions opt)
+        /// <summary>预览并处理图层 T、默认深度 S，返回柜体朝向（墙指向柜门的单位向量），取消返回零向量</summary>
+        private static Vector3d PlaceByMouse(Editor ed, Database db, WardrobeSettings settings, Point3d wallStart, Point3d wallEnd)
         {
             Vector3d dir = (wallEnd - wallStart).GetNormal();
-            Vector3d side = dir.RotateBy(Math.PI / 2, Vector3d.ZAxis);
-            var jig = new WardrobeJig(wallStart, wallEnd, side, settings.Depth, opt);
+            var jig = new WardrobeJig(wallStart, wallEnd, dir.RotateBy(Math.PI / 2, Vector3d.ZAxis), settings.Depth, settings.Height);
+            try
+            {
+                while (true)
+                {
+                    jig.Message = $"\n请设置 [图层(T)/默认深度(S)] <深度 {settings.Depth:0.##}，图层 {settings.LayerPrefix}，单击或空格确定方向>: ";
+                    PromptResult res = ed.Drag(jig);
+                    if (res.Status == PromptStatus.OK || res.Status == PromptStatus.None) return jig.ToFront;
+                    if (res.Status != PromptStatus.Keyword) { ed.WriteMessage("\n已取消"); return new Vector3d(); }
+
+                    if (!EditSetting(ed, db, settings, res.StringResult)) { ed.WriteMessage("\n已取消"); return new Vector3d(); }
+                    jig.SetDepth(settings.Depth);
+                }
+            }
+            finally
+            {
+                jig.Clear();
+            }
+        }
+
+        /// <summary>选择柜体高度，返回 LT/LN/NT/NN；取消返回 null</summary>
+        private static string PromptHeight(Editor ed, WardrobeSettings settings)
+        {
+            var opt = new PromptKeywordOptions("");
+            opt.SetMessageAndKeywords(
+                $"\n请选择柜体高度 [落地到顶(LT)/落地不到顶(LN)/不落地到顶(NT)/不落地不到顶(NN)] <{settings.Height}>: ", "LT LN NT NN");
+            opt.AllowNone = true;
+            PromptResult res = ed.GetKeywords(opt);
+            if (res.Status == PromptStatus.None) return settings.Height;
+            if (res.Status == PromptStatus.OK) return res.StringResult;
+            ed.WriteMessage("\n已取消");
+            return null;
+        }
+
+        /// <summary>输入柜体名称（即块名），回车沿用上次的名称；取消返回 null</summary>
+        private static string PromptName(Editor ed, WardrobeSettings settings)
+        {
             while (true)
             {
-                ed.WriteMessage($"\n当前：{opt.Describe()}");
-                PromptResult res = ed.Drag(jig);
-                if (res.Status == PromptStatus.OK) { jig.Clear(); return jig.ToFront; }
-                if (res.Status != PromptStatus.Keyword) { jig.Clear(); ed.WriteMessage("\n已取消"); return new Vector3d(); }
-
-                switch (res.StringResult)
+                var opt = new PromptStringOptions($"\n请输入柜体名称 <{settings.Name}>: ") { AllowSpaces = true };
+                PromptResult res = ed.GetString(opt);
+                if (res.Status != PromptStatus.OK) { ed.WriteMessage("\n已取消"); return null; }
+                string name = res.StringResult.Trim();
+                if (name.Length == 0) name = settings.Name;
+                try
                 {
-                    case "B": opt.BackOnWall = !opt.BackOnWall; break;
-                    case "Z": opt.LeftOnWall = !opt.LeftOnWall; break;
-                    case "Y": opt.RightOnWall = !opt.RightOnWall; break;
-                    case "Q":
-                        if (!PromptNotches(ed, wallStart, wallEnd, jig.ToFront, settings.Depth, opt))
-                        {
-                            jig.Clear();
-                            ed.WriteMessage("\n已取消");
-                            return new Vector3d();
-                        }
-                        break;
+                    SymbolUtilityServices.ValidateSymbolName(name, false);
+                    return name;
                 }
-                jig.Refresh();
+                catch (Autodesk.AutoCAD.Runtime.Exception)
+                {
+                    ed.WriteMessage($"\n柜体名称“{name}”含有块名不允许的字符（< > / \\ \" : ; ? * | , = ` 等），请重新输入。");
+                }
             }
         }
 
-        /// <summary>选切角方式并点取缺口角点；Esc 返回 false</summary>
-        private static bool PromptNotches(Editor ed, Point3d wallStart, Point3d wallEnd, Vector3d toFront, double depth, WardrobeOptions opt)
-        {
-            var pko = new PromptKeywordOptions("");
-            pko.SetMessageAndKeywords("\n切角方式 [无(N)/左侧(Z)/右侧(Y)/两侧(L)/中间(M)] <无>: ", "N Z Y L M");
-            pko.AllowNone = true;
-            PromptResult kr = ed.GetKeywords(pko);
-            if (kr.Status == PromptStatus.None) { opt.Notches.Clear(); return true; }
-            if (kr.Status != PromptStatus.OK) return false;
-
-            var frame = new WardrobeFrame(wallStart, wallEnd, toFront);
-            Matrix3d ucs = ed.CurrentUserCoordinateSystem;
-            string mode = kr.StringResult;
-            if (mode == "N") { opt.Notches.Clear(); return true; }
-
-            while (true)
-            {
-                var notches = new List<WardrobeNotch>();
-                if (mode == "Z" || mode == "L")
-                {
-                    if (!PickPoint(ed, ucs, "\n点取左侧切角的角点: ", frame.At(0, 0), out Point3d p)) return false;
-                    frame.ToLocal(p, out double u, out double v);
-                    notches.Add(frame.NotchFromLocal(0, u, Math.Abs(v)));
-                }
-                if (mode == "Y" || mode == "L")
-                {
-                    if (!PickPoint(ed, ucs, "\n点取右侧切角的角点: ", frame.At(frame.Length, 0), out Point3d p)) return false;
-                    frame.ToLocal(p, out double u, out double v);
-                    notches.Add(frame.NotchFromLocal(u, frame.Length, Math.Abs(v)));
-                }
-                if (mode == "M")
-                {
-                    if (!PickPoint(ed, ucs, "\n点取中间切角的第一个角点: ", null, out Point3d p1)) return false;
-                    if (!PickPoint(ed, ucs, "\n点取中间切角的第二个角点: ", p1, out Point3d p2)) return false;
-                    frame.ToLocal(p1, out double u1, out double v1);
-                    frame.ToLocal(p2, out double u2, out double v2);
-                    notches.Add(frame.NotchFromLocal(Math.Min(u1, u2), Math.Max(u1, u2), Math.Max(Math.Abs(v1), Math.Abs(v2))));
-                }
-
-                string error = WardrobeGeometry.ValidateNotches(notches, frame.Length, depth);
-                if (error == null)
-                {
-                    opt.Notches.Clear();
-                    opt.Notches.AddRange(notches);
-                    return true;
-                }
-                ed.WriteMessage($"\n{error}，请重新点取。");
-            }
-        }
-
-        private static bool PickPoint(Editor ed, Matrix3d ucs, string message, Point3d? baseWcs, out Point3d wcs)
-        {
-            wcs = Point3d.Origin;
-            var ppo = new PromptPointOptions(message);
-            if (baseWcs.HasValue)
-            {
-                ppo.UseBasePoint = true;
-                ppo.BasePoint = baseWcs.Value.TransformBy(ucs.Inverse());
-                ppo.UseDashedLine = true;
-            }
-            PromptPointResult res = ed.GetPoint(ppo);
-            if (res.Status != PromptStatus.OK) return false;
-            wcs = res.Value.TransformBy(ucs);
-            return true;
-        }
-
-        /// <summary>鼠标在墙的哪一侧，柜体就画在哪一侧</summary>
+        /// <summary>鼠标在墙的哪一侧，柜体就画在哪一侧；单击或空格确定</summary>
         private sealed class WardrobeJig : DrawJig
         {
             private readonly Point3d _start, _end;
-            private readonly double _depth;
-            private readonly WardrobeOptions _opt;
+            private readonly string _height;
+            private double _depth;
             private List<Entity> _preview = new List<Entity>();
             private Point3d? _cursor;
             // 每次开始拖动后第一次采样必须返回 OK，否则不会画出预览
             private bool _redraw;
 
             public Vector3d ToFront { get; private set; }
+            public string Message { get; set; } = "";
 
-            public WardrobeJig(Point3d start, Point3d end, Vector3d initialSide, double depth, WardrobeOptions opt)
+            /// <param name="height">预览用的柜体高度代号（上次选的），最终图形按实际选的高度生成</param>
+            public WardrobeJig(Point3d start, Point3d end, Vector3d initialSide, double depth, string height)
             {
                 _start = start;
                 _end = end;
                 _depth = depth;
-                _opt = opt;
+                _height = height;
                 ToFront = initialSide;
                 Refresh();
             }
 
-            public void Refresh()
+            public void SetDepth(double depth)
+            {
+                _depth = depth;
+                Refresh();
+            }
+
+            private void Refresh()
             {
                 Clear();
-                _preview = WardrobeGeometry.Build(_start, _end, ToFront, _depth, _opt);
+                _preview = WardrobeGeometry.Build(_start, _end, ToFront, _depth, _height);
                 _redraw = true;
             }
 
@@ -297,8 +351,8 @@ namespace AutoCAD_CSharp_plug_in
             protected override SamplerStatus Sampler(JigPrompts prompts)
             {
                 var opt = new JigPromptPointOptions("");
-                opt.SetMessageAndKeywords("\n指定柜体方向或 [后背(B)/左侧(Z)/右侧(Y)/切角(Q)]: ", "B Z Y Q");
-                opt.UserInputControls = UserInputControls.Accept3dCoordinates;
+                opt.SetMessageAndKeywords(Message, "T S");
+                opt.UserInputControls = UserInputControls.Accept3dCoordinates | UserInputControls.NullResponseAccepted;
                 PromptPointResult res = prompts.AcquirePoint(opt);
                 if (res.Status == PromptStatus.Cancel) return SamplerStatus.Cancel;
                 if (res.Status != PromptStatus.OK) return SamplerStatus.NoChange;
@@ -333,33 +387,25 @@ namespace AutoCAD_CSharp_plug_in
 
         #region 设置
 
-        // 用户按 Esc 时返回 false
-        private static bool EditSettings(Editor ed, Database db, WardrobeSettings settings)
+        // keyword 为 T（图层）或 S（默认深度）；用户按 Esc 时返回 false
+        private static bool EditSetting(Editor ed, Database db, WardrobeSettings settings, string keyword)
         {
-            while (true)
-            {
-                var opt = new PromptKeywordOptions("");
-                opt.SetMessageAndKeywords("\n设置 [柜体深度(S)/图层(C)] <返回>: ", "S C");
-                opt.AllowNone = true;
-                PromptResult res = ed.GetKeywords(opt);
-                if (res.Status == PromptStatus.None) return true;
-                if (res.Status != PromptStatus.OK) return false;
-
-                bool ok = res.StringResult == "S" ? PromptDepthSetting(ed, settings) : PromptLayerSetting(ed, db, settings);
-                if (!ok) return false;
-                WardrobeSettingsStore.Save(ed, settings);
-            }
+            bool ok = keyword == "S" ? PromptDepthSetting(ed, settings) : PromptLayerSetting(ed, db, settings);
+            if (ok) WardrobeSettingsStore.Save(ed, settings);
+            return ok;
         }
 
         private static bool PromptDepthSetting(Editor ed, WardrobeSettings settings)
         {
-            var opt = new PromptDoubleOptions($"\n请设置默认柜体深度 <{settings.Depth:0.##}>: ")
+            // GetDistance 既可输入数值，也可点取两点取其距离
+            var opt = new PromptDistanceOptions($"\n请输入柜体深度或指定两点 <当前柜体深度：{settings.Depth:0.##}>: ")
             {
                 AllowNone = true,
                 AllowZero = false,
-                AllowNegative = false
+                AllowNegative = false,
+                UseDashedLine = true
             };
-            PromptDoubleResult res = ed.GetDouble(opt);
+            PromptDoubleResult res = ed.GetDistance(opt);
             if (res.Status == PromptStatus.OK)
             {
                 if (res.Value <= 2 * WardrobeGeometry.Inset) ed.WriteMessage($"\n柜体深度须大于 {2 * WardrobeGeometry.Inset}。");
@@ -371,87 +417,41 @@ namespace AutoCAD_CSharp_plug_in
             return true;
         }
 
+        /// <summary>设置图层前缀，实际图层为“前缀-高度代号”；拾取图形时去掉其图层名末尾的高度代号</summary>
         private static bool PromptLayerSetting(Editor ed, Database db, WardrobeSettings settings)
         {
             LayerAnswer a = LayerPrompt.Ask(ed, db,
-                $"\n输入或选择图层 [落地到顶(LT)/落地不到顶(LN)/不落地到顶(NT)/不落地不到顶(NN)/输入名称(N)/当前图层(C)] <{settings.LayerText}>: ",
-                "LT LN NT NN N C", settings.IsCurrentLayer ? null : settings.LayerName);
+                $"\n请设置图层或选择图形 [输入名称(N)] <{settings.LayerPrefix}>: ", "N", settings.LayerPrefix);
             if (a.Cancelled) return false;
-            if (a.UseCurrent) settings.UseCurrentLayer = true;
-            else if (a.Keyword != null) { settings.UseCurrentLayer = false; settings.LayerName = WardrobeSettings.LayerPrefix + a.Keyword; }
-            else if (a.LayerName != null) { settings.UseCurrentLayer = false; settings.LayerName = a.LayerName; }
-            else return true;
+            if (a.LayerName == null) return true;
 
-            ed.WriteMessage($"\n默认图层：{settings.LayerText}");
+            settings.LayerPrefix = WardrobeSettings.StripHeight(a.LayerName);
+            ed.WriteMessage($"\n默认图层：{settings.LayerPrefix}（生成时按柜体高度加 -LT/-LN/-NT/-NN）");
             return true;
         }
 
         #endregion
     }
 
-    /// <summary>柜体的靠墙情况和切角缺口</summary>
-    public class WardrobeOptions
-    {
-        public bool BackOnWall { get; set; } = true;
-        public bool LeftOnWall { get; set; }
-        public bool RightOnWall { get; set; }
-        /// <summary>贴墙的矩形缺口，沿墙位置从靠墙侧起点量起，与柜体朝向无关</summary>
-        public List<WardrobeNotch> Notches { get; } = new List<WardrobeNotch>();
-
-        public string Describe()
-        {
-            string notch = Notches.Count == 0 ? "无" : string.Join("、", Notches.Select(n => $"宽{n.End - n.Start:0.##}×深{n.Depth:0.##}"));
-            return $"后背{(BackOnWall ? "靠墙" : "不靠墙")}，左侧{(LeftOnWall ? "靠墙" : "不靠墙")}，右侧{(RightOnWall ? "靠墙" : "不靠墙")}，切角：{notch}";
-        }
-    }
-
-    public class WardrobeNotch
-    {
-        /// <summary>距靠墙侧起点的距离</summary>
-        public double Start { get; set; }
-        public double End { get; set; }
-        /// <summary>从墙往柜门方向挖进的深度</summary>
-        public double Depth { get; set; }
-    }
-
     /// <summary>
-    /// 柜体局部坐标：u 沿墙从左到右（背靠墙、面朝柜门时的左右），v 从墙指向柜门
+    /// 块内坐标：原点为靠墙侧的一角，X 沿墙、Y 朝柜门（右手系，块参照不需要镜像）
     /// </summary>
-    internal sealed class WardrobeFrame
+    internal sealed class WardrobeBlockFrame
     {
-        public Point3d Origin { get; }
-        public Vector3d U { get; }
-        public Vector3d V { get; }
-        public double Length { get; }
-        /// <summary>左端是不是靠墙侧起点</summary>
-        public bool StartIsLeft { get; }
+        public Point3d Corner { get; }
+        public double Rotation { get; }
+        private readonly Matrix3d _toBlock;
 
-        public WardrobeFrame(Point3d wallStart, Point3d wallEnd, Vector3d toFront)
+        public WardrobeBlockFrame(Point3d wallStart, Point3d wallEnd, Vector3d toFront)
         {
-            V = toFront.GetNormal();
-            U = V.RotateBy(-Math.PI / 2, Vector3d.ZAxis);
-            Length = wallStart.DistanceTo(wallEnd);
-            StartIsLeft = (wallEnd - wallStart).DotProduct(U) > 0;
-            Origin = StartIsLeft ? wallStart : wallEnd;
+            Vector3d u = (wallEnd - wallStart).GetNormal();
+            bool frontOnLeft = u.CrossProduct(toFront).Z > 0;
+            Corner = frontOnLeft ? wallStart : wallEnd;
+            Rotation = Vector3d.XAxis.GetAngleTo(frontOnLeft ? u : -u, Vector3d.ZAxis);
+            _toBlock = (Matrix3d.Displacement(Corner - Point3d.Origin) * Matrix3d.Rotation(Rotation, Vector3d.ZAxis, Point3d.Origin)).Inverse();
         }
 
-        public Point3d At(double u, double v) => Origin + U * u + V * v;
-
-        public void ToLocal(Point3d p, out double u, out double v)
-        {
-            Vector3d d = p - Origin;
-            u = d.DotProduct(U);
-            v = d.DotProduct(V);
-        }
-
-        /// <summary>沿墙距离（从靠墙侧起点量）与 u 互换</summary>
-        public double ToU(double s) => StartIsLeft ? s : Length - s;
-
-        public WardrobeNotch NotchFromLocal(double u0, double u1, double depth)
-        {
-            double s0 = ToU(u0), s1 = ToU(u1);
-            return new WardrobeNotch { Start = Math.Min(s0, s1), End = Math.Max(s0, s1), Depth = depth };
-        }
+        public Point3d ToBlock(Point3d world) => world.TransformBy(_toBlock);
     }
 
     /// <summary>衣柜的几何计算，只生成图元，不加入图纸</summary>
@@ -461,9 +461,12 @@ namespace AutoCAD_CSharp_plug_in
         /// <summary>内框比外框缩进的距离</summary>
         public const double Inset = 30;
         public const double CellLength = 400;
+        public const short InnerColor = 1;
+        public const short CrossColor = 251;
+        public const double AttributeHeight = 100;
 
         /// <summary>
-        /// 柜长 Lc 对应的格数：小于 400 一格；400~800 两格；超过 800 按 Lc/400 取整等分
+        /// 柜长对应的格数：小于 400 一格；400~800 两格；超过 800 按 柜长/400 取整等分
         /// </summary>
         public static int CellCount(double length)
         {
@@ -472,159 +475,72 @@ namespace AutoCAD_CSharp_plug_in
             return (int)Math.Floor(length / CellLength);
         }
 
-        /// <summary>缺口超出柜体或互相重叠时返回原因，否则 null</summary>
-        public static string ValidateNotches(List<WardrobeNotch> notches, double length, double depth)
+        /// <summary>
+        /// 外框（闭合，随层）、内框（缩进 30）和分隔线（颜色 1），格内的线（颜色 251）按柜体高度代号区分：
+        /// LT 每格两条对角线；LN 每格一条从左上到右下的斜线（上为柜门一侧）；NT 不画；NN 内框短边三等分，画两条贯通的长向线
+        /// </summary>
+        public static List<Entity> Build(Point3d wallStart, Point3d wallEnd, Vector3d toFront, double depth, string height)
         {
-            foreach (WardrobeNotch n in notches)
-            {
-                if (n.End - n.Start < Tol) return "切角宽度为 0";
-                if (n.Start < -Tol || n.End > length + Tol) return "切角超出了靠墙侧的范围";
-                if (n.Depth < Tol) return "切角深度为 0（角点在墙线上）";
-                if (n.Depth > depth - Tol) return $"切角深度 {n.Depth:0.##} 不小于柜体深度 {depth:0.##}";
-            }
-            var sorted = notches.OrderBy(n => n.Start).ToList();
-            for (int i = 1; i < sorted.Count; i++)
-                if (sorted[i].Start < sorted[i - 1].End + Tol) return "两个切角重叠";
-            if (sorted.Count == 1 && sorted[0].Start < Tol && sorted[0].End > length - Tol)
-                return "切角占满了整个柜长";
-            return null;
-        }
-
-        public static List<Entity> Build(Point3d wallStart, Point3d wallEnd, Vector3d toFront, double depth, WardrobeOptions opt)
-        {
-            var frame = new WardrobeFrame(wallStart, wallEnd, toFront);
-            double length = frame.Length;
+            Vector3d u = (wallEnd - wallStart).GetNormal();
+            Vector3d v = toFront.GetNormal();
+            double length = wallStart.DistanceTo(wallEnd);
             double elevation = wallStart.Z;
+            Point3d At(double x, double y) => wallStart + u * x + v * y;
 
-            // 缺口换到 u 坐标，贴端点的吸附到端点
-            var notches = opt.Notches
-                .Select(n =>
-                {
-                    double a = frame.ToU(n.Start), b = frame.ToU(n.End);
-                    double u0 = Math.Min(a, b), u1 = Math.Max(a, b);
-                    if (u0 < Tol) u0 = 0;
-                    if (u1 > length - Tol) u1 = length;
-                    return new { U0 = u0, U1 = u1, n.Depth };
-                })
-                .OrderBy(n => n.U0)
-                .ToList();
-
-            // 外轮廓：沿后边从左到右（绕开缺口），再右边、前边、左边
-            var loop = new List<Point2d>();
-            foreach (var n in notches)
+            var result = new List<Entity>
             {
-                if (n.U0 > 0) loop.Add(new Point2d(n.U0, 0));
-                loop.Add(new Point2d(n.U0, n.Depth));
-                loop.Add(new Point2d(n.U1, n.Depth));
-                if (n.U1 < length) loop.Add(new Point2d(n.U1, 0));
-            }
-            if (notches.Count == 0 || notches[0].U0 > 0) loop.Insert(0, new Point2d(0, 0));
-            if (notches.Count == 0 || notches[notches.Count - 1].U1 < length) loop.Add(new Point2d(length, 0));
-            loop.Add(new Point2d(length, depth));
-            loop.Add(new Point2d(0, depth));
+                Colored(MakeRect(At(0, 0), At(length, 0), At(length, depth), At(0, depth), elevation), 256)
+            };
 
-            var result = new List<Entity>();
-            result.AddRange(OutlinePolylines(loop, opt, length, frame, elevation));
-
-            // 内框：未挖掉的每一段各一个
-            double from = 0;
-            var spans = new List<KeyValuePair<double, double>>();
-            foreach (var n in notches)
-            {
-                if (n.U0 - from > Tol) spans.Add(new KeyValuePair<double, double>(from, n.U0));
-                from = n.U1;
-            }
-            if (length - from > Tol) spans.Add(new KeyValuePair<double, double>(from, length));
-
-            foreach (var span in spans)
-                result.AddRange(InnerFrame(span.Key, span.Value, depth, frame, elevation));
-            return result;
-        }
-
-        /// <summary>轮廓的每条边，靠墙的不画，连续的边合成一条多段线</summary>
-        private static List<Entity> OutlinePolylines(List<Point2d> loop, WardrobeOptions opt, double length, WardrobeFrame frame, double elevation)
-        {
-            int count = loop.Count;
-            var drawn = new bool[count];
-            for (int i = 0; i < count; i++)
-            {
-                Point2d a = loop[i], b = loop[(i + 1) % count];
-                bool back = Math.Abs(a.Y) < Tol && Math.Abs(b.Y) < Tol;
-                bool left = Math.Abs(a.X) < Tol && Math.Abs(b.X) < Tol;
-                bool right = Math.Abs(a.X - length) < Tol && Math.Abs(b.X - length) < Tol;
-                drawn[i] = !(back && opt.BackOnWall || left && opt.LeftOnWall || right && opt.RightOnWall);
-            }
-
-            var result = new List<Entity>();
-            if (drawn.All(d => d))
-            {
-                result.Add(MakePolyline(loop, frame, elevation, true));
-                return result;
-            }
-
-            // 从一条不画的边之后开始，依次收集连续画出的边
-            int first = Array.IndexOf(drawn, false);
-            var run = new List<Point2d>();
-            for (int k = 1; k <= count; k++)
-            {
-                int i = (first + k) % count;
-                if (drawn[i])
-                {
-                    if (run.Count == 0) run.Add(loop[i]);
-                    run.Add(loop[(i + 1) % count]);
-                }
-                else if (run.Count > 0)
-                {
-                    result.Add(MakePolyline(run, frame, elevation, false));
-                    run = new List<Point2d>();
-                }
-            }
-            if (run.Count > 0) result.Add(MakePolyline(run, frame, elevation, false));
-            return result;
-        }
-
-        /// <summary>u0~u1 这一段的内框（缩进 30）、分隔线和每格的两条对角线</summary>
-        private static List<Entity> InnerFrame(double u0, double u1, double depth, WardrobeFrame frame, double elevation)
-        {
-            var result = new List<Entity>();
-            double x0 = u0 + Inset, x1 = u1 - Inset, y0 = Inset, y1 = depth - Inset;
+            double x0 = Inset, x1 = length - Inset, y0 = Inset, y1 = depth - Inset;
             if (x1 - x0 < Tol || y1 - y0 < Tol) return result;
+            result.Add(Colored(MakeRect(At(x0, y0), At(x1, y0), At(x1, y1), At(x0, y1), elevation), InnerColor));
 
-            result.Add(MakePolyline(new List<Point2d>
-            {
-                new Point2d(x0, y0), new Point2d(x1, y0), new Point2d(x1, y1), new Point2d(x0, y1)
-            }, frame, elevation, true));
-
-            int cells = CellCount(u1 - u0);
+            int cells = CellCount(length);
             double w = (x1 - x0) / cells;
             for (int c = 0; c < cells; c++)
             {
                 double a = x0 + w * c, b = c == cells - 1 ? x1 : x0 + w * (c + 1);
-                if (c > 0) result.Add(MakeLine(a, y0, a, y1, frame, elevation));
-                result.Add(MakeLine(a, y0, b, y1, frame, elevation));
-                result.Add(MakeLine(a, y1, b, y0, frame, elevation));
+                if (c > 0) result.Add(Colored(MakeLine(At(a, y0), At(a, y1), elevation), InnerColor));
+                if (height == "LT")
+                {
+                    result.Add(Colored(MakeLine(At(a, y0), At(b, y1), elevation), CrossColor));
+                    result.Add(Colored(MakeLine(At(a, y1), At(b, y0), elevation), CrossColor));
+                }
+                else if (height == "LN")
+                {
+                    result.Add(Colored(MakeLine(At(a, y1), At(b, y0), elevation), CrossColor));
+                }
+            }
+            if (height == "NN")
+            {
+                for (int i = 1; i <= 2; i++)
+                {
+                    double y = y0 + (y1 - y0) * i / 3;
+                    result.Add(Colored(MakeLine(At(x0, y), At(x1, y), elevation), CrossColor));
+                }
             }
             return result;
         }
 
-        private static Polyline MakePolyline(List<Point2d> local, WardrobeFrame frame, double elevation, bool closed)
+        private static Entity Colored(Entity ent, short color)
+        {
+            ent.ColorIndex = color;
+            return ent;
+        }
+
+        private static Polyline MakeRect(Point3d p0, Point3d p1, Point3d p2, Point3d p3, double elevation)
         {
             var pl = new Polyline();
-            for (int i = 0; i < local.Count; i++)
-            {
-                Point3d p = frame.At(local[i].X, local[i].Y);
-                pl.AddVertexAt(i, new Point2d(p.X, p.Y), 0, 0, 0);
-            }
+            Point3d[] pts = { p0, p1, p2, p3 };
+            for (int i = 0; i < pts.Length; i++) pl.AddVertexAt(i, new Point2d(pts[i].X, pts[i].Y), 0, 0, 0);
             pl.Elevation = elevation;
-            pl.Closed = closed;
+            pl.Closed = true;
             return pl;
         }
 
-        private static Line MakeLine(double u0, double v0, double u1, double v1, WardrobeFrame frame, double elevation)
-        {
-            Point3d a = frame.At(u0, v0), b = frame.At(u1, v1);
-            return new Line(new Point3d(a.X, a.Y, elevation), new Point3d(b.X, b.Y, elevation));
-        }
+        private static Line MakeLine(Point3d a, Point3d b, double elevation) =>
+            new Line(new Point3d(a.X, a.Y, elevation), new Point3d(b.X, b.Y, elevation));
     }
 
     /// <summary>衣柜命令的设置</summary>
@@ -632,16 +548,20 @@ namespace AutoCAD_CSharp_plug_in
     public class WardrobeSettings
     {
         public const double DefaultDepth = 600;
-        public const string LayerPrefix = "NEW-FF-固定家具-";
-        public const string DefaultLayer = LayerPrefix + "LT";
+        public const string DefaultLayerPrefix = "NEW-FF-固定家具";
+        public const string DefaultName = "衣柜";
+        public const double DefaultHeightValue = 2400;
+        public static readonly string[] Heights = { "LT", "LN", "NT", "NN" };
 
         [DataMember(Order = 1)] public double Depth { get; set; }
-        [DataMember(Order = 2)] public bool UseCurrentLayer { get; set; }
-        /// <summary>固定图层名，UseCurrentLayer 为 false 时使用</summary>
-        [DataMember(Order = 3)] public string LayerName { get; set; }
-        [DataMember(Order = 4)] public bool BackOnWall { get; set; }
-        [DataMember(Order = 5)] public bool LeftOnWall { get; set; }
-        [DataMember(Order = 6)] public bool RightOnWall { get; set; }
+        /// <summary>图层前缀，实际图层为“前缀-高度代号”</summary>
+        [DataMember(Order = 2)] public string LayerPrefix { get; set; }
+        /// <summary>上次选的柜体高度代号</summary>
+        [DataMember(Order = 3)] public string Height { get; set; }
+        /// <summary>上次输入的柜体名称</summary>
+        [DataMember(Order = 4)] public string Name { get; set; }
+        /// <summary>上次输入的柜体高度尺寸（“高度”属性）</summary>
+        [DataMember(Order = 5)] public double HeightValue { get; set; }
 
         public WardrobeSettings() { SetDefaults(); }
 
@@ -652,12 +572,36 @@ namespace AutoCAD_CSharp_plug_in
         private void SetDefaults()
         {
             Depth = DefaultDepth;
-            LayerName = DefaultLayer;
-            BackOnWall = true;
+            LayerPrefix = DefaultLayerPrefix;
+            Height = Heights[0];
+            Name = DefaultName;
+            HeightValue = DefaultHeightValue;
         }
 
-        public bool IsCurrentLayer => UseCurrentLayer || string.IsNullOrWhiteSpace(LayerName);
-        public string LayerText => IsCurrentLayer ? "当前图层" : LayerName;
+        public string LayerFor(string height) => $"{LayerPrefix}-{height}";
+
+        public static string HeightText(string height)
+        {
+            switch (height)
+            {
+                case "LT": return "落地到顶";
+                case "LN": return "落地不到顶";
+                case "NT": return "不落地到顶";
+                default: return "不落地不到顶";
+            }
+        }
+
+        /// <summary>去掉图层名末尾的 -LT/-LN/-NT/-NN</summary>
+        public static string StripHeight(string layerName)
+        {
+            foreach (string h in Heights)
+            {
+                string suffix = "-" + h;
+                if (layerName.Length > suffix.Length && layerName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    return layerName.Substring(0, layerName.Length - suffix.Length);
+            }
+            return layerName;
+        }
     }
 
     /// <summary>读写 %AppData%\ZhuMeng\qw.json</summary>
@@ -682,7 +626,10 @@ namespace AutoCAD_CSharp_plug_in
                         if (s != null)
                         {
                             if (s.Depth <= 2 * WardrobeGeometry.Inset) s.Depth = WardrobeSettings.DefaultDepth;
-                            if (s.LayerName == null) s.LayerName = WardrobeSettings.DefaultLayer;
+                            if (string.IsNullOrWhiteSpace(s.LayerPrefix)) s.LayerPrefix = WardrobeSettings.DefaultLayerPrefix;
+                            if (!WardrobeSettings.Heights.Contains(s.Height)) s.Height = WardrobeSettings.Heights[0];
+                            if (string.IsNullOrWhiteSpace(s.Name)) s.Name = WardrobeSettings.DefaultName;
+                            if (s.HeightValue <= 0) s.HeightValue = WardrobeSettings.DefaultHeightValue;
                             return s;
                         }
                     }
