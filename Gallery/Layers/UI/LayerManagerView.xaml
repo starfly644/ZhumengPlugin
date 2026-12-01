@@ -329,6 +329,8 @@
                              VerticalContentAlignment="Center" ToolTip="按图层名或说明搜索" />
                     <TextBlock Text="后缀" VerticalAlignment="Center" Margin="12,0,4,0" />
                     <ComboBox Width="110" ItemsSource="{Binding SuffixOptions}" SelectedItem="{Binding SelectedSuffix}" />
+                    <CheckBox Content="同步到 CAD 图层列表" IsChecked="{Binding SyncToCad}" VerticalAlignment="Center" Margin="12,0,0,0"
+                              ToolTip="点击左侧分类时，在图纸中设置图层过滤器“筑梦图层分类”并置为当前，&#x0a;功能区 / 工具栏的图层下拉列表只显示该分类的图层；选“全部图层”或取消勾选时恢复" />
                 </StackPanel>
             </DockPanel>
         </Border>

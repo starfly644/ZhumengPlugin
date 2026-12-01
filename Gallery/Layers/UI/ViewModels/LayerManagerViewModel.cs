@@ -30,6 +30,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         private string _selectedSuffix = AllSuffixes;
         private string _currentLayerText;
         private string _statusText;
+        private bool _syncToCad = true;
+        private Database _syncedDb;
+        private string _syncedKey;
 
         public LayerManagerViewModel()
         {
@@ -88,7 +91,19 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             get => _selectedNode;
             set
             {
-                if (SetField(ref _selectedNode, value)) RefreshFilter();
+                if (!SetField(ref _selectedNode, value)) return;
+                RefreshFilter();
+                SyncCadFilter();
+            }
+        }
+
+        /// <summary>选中分类时，同步设置图纸的当前图层过滤器，让 CAD 图层下拉列表只显示该分类</summary>
+        public bool SyncToCad
+        {
+            get => _syncToCad;
+            set
+            {
+                if (SetField(ref _syncToCad, value)) SyncCadFilter();
             }
         }
 
@@ -196,6 +211,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
             LayerRowViewModel current = _rows.FirstOrDefault(r => r.IsCurrent);
             CurrentLayerText = doc == null ? "（没有打开的图纸）" : "当前图层：" + (current?.Name ?? "");
             StatusText = doc == null ? "" : $"共 {_rows.Count} 个图层，不符合标准 {_rows.Count(r => r.IsStandardIssue)} 个";
+            SyncCadFilter();
         }
 
         private bool FilterRow(object o)
@@ -218,6 +234,59 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Layers.UI.ViewModels
         }
 
         private void RefreshFilter() => RowsView?.Refresh();
+
+        /// <summary>
+        /// 状态 / 分组按图层名通配符过滤；非标准 / 未使用无法用表达式描述，按当前匹配的图层建组过滤器，集合变化时重建。
+        /// 与上次写入的内容相同时不再修改图纸。
+        /// </summary>
+        private void SyncCadFilter()
+        {
+            Document doc = CadContext.ActiveDocument;
+            if (doc == null)
+            {
+                _syncedDb = null;
+                return;
+            }
+
+            LayerFilterNodeViewModel node = SyncToCad ? SelectedNode : null;
+            string sep = LayerNameParts.Separator.ToString();
+            string pattern = null;
+            List<ObjectId> ids = null;
+            string key;
+            switch (node?.Kind)
+            {
+                case LayerFilterKind.Status:
+                    pattern = LayerFilterSync.Escape(node.Status) + sep + "*" + sep + "*";
+                    key = pattern;
+                    break;
+                case LayerFilterKind.Group:
+                    pattern = LayerFilterSync.Escape(node.Status) + sep + LayerFilterSync.Escape(node.Group) + sep + "*";
+                    key = pattern;
+                    break;
+                case LayerFilterKind.NonStandard:
+                case LayerFilterKind.Unused:
+                    ids = Ids(_rows.Where(node.Matches));
+                    key = node.Key + "|" + string.Join(",", ids.Select(i => i.Handle.ToString()));
+                    break;
+                default:
+                    key = "";
+                    break;
+            }
+            if (_syncedDb == doc.Database && _syncedKey == key) return;
+            _syncedDb = doc.Database;
+            _syncedKey = key;
+
+            try
+            {
+                if (pattern != null) LayerFilterSync.ApplyByName(pattern);
+                else if (ids != null) LayerFilterSync.ApplyByIds(ids);
+                else LayerFilterSync.Clear();
+            }
+            catch (Exception ex)
+            {
+                StatusText = "同步 CAD 图层过滤器失败：" + ex.Message;
+            }
+        }
 
         private void BuildNodes()
         {
