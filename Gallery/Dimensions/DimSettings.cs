@@ -33,6 +33,15 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
         [DataMember(Order = 22)] public string Arrow2Name { get; set; }
         /// <summary>引线箭头块名；旧配置没有时为实心闭合</summary>
         [DataMember(Order = 23)] public string LeaderArrowName { get; set; }
+
+        /// <summary>DDB 每层间距，同时写入 DIMDLI</summary>
+        [DataMember(Order = 30)] public double BaselineSpacing { get; set; } = 8.0;
+        /// <summary>DDQ / DDZ 尺寸线离图形的距离</summary>
+        [DataMember(Order = 31)] public double AutoOffset { get; set; } = 10.0;
+        /// <summary>DD0 取整步长（mm）</summary>
+        [DataMember(Order = 32)] public double RoundStep { get; set; } = 5.0;
+        /// <summary>DDQ 是否在外侧加一道总尺寸</summary>
+        [DataMember(Order = 33)] public bool QuickTotal { get; set; } = true;
         [DataMember(Order = 15)] public double ArrowSize { get; set; } = 1.5;
         [DataMember(Order = 16)] public double ExtLineExtend { get; set; } = 1.5;
         [DataMember(Order = 17)] public double ExtLineOffset { get; set; } = 2.0;
@@ -66,6 +75,10 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
             FixedExtLineLength = 6.0;
             DimLineExtend = 0;
             Precision = 0;
+            BaselineSpacing = 8.0;
+            AutoOffset = 10.0;
+            RoundStep = 5.0;
+            QuickTotal = true;
         }
 
         public DimSettings Clone()
@@ -90,6 +103,9 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
             if (DimLineExtend < 0) DimLineExtend = 0;
             if (Precision < 0 || Precision > 8) Precision = 0;
             if (ManualScale < 0.01) ManualScale = 100;
+            if (BaselineSpacing <= 0) BaselineSpacing = 8.0;
+            if (AutoOffset <= 0) AutoOffset = 10.0;
+            if (RoundStep <= 0) RoundStep = 5.0;
             if (LayerName == null) LayerName = CurrentLayerToken;
         }
     }

@@ -227,6 +227,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
             style.Dimexe = settings.ExtLineExtend;
             style.Dimexo = settings.ExtLineOffset;
             style.Dimdle = settings.DimLineExtend;
+            style.Dimdli = settings.BaselineSpacing;
             style.Dimdec = settings.Precision;
             style.Dimtad = 1;
             style.Dimtih = false;

@@ -186,12 +186,39 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
                 set { _settings.FixedExtLineLength = value; OnPropertyChanged(nameof(FixedExtLineLength)); }
             }
 
+            public double BaselineSpacing
+            {
+                get => _settings.BaselineSpacing;
+                set { _settings.BaselineSpacing = value; OnPropertyChanged(nameof(BaselineSpacing)); }
+            }
+
+            public double AutoOffset
+            {
+                get => _settings.AutoOffset;
+                set { _settings.AutoOffset = value; OnPropertyChanged(nameof(AutoOffset)); }
+            }
+
+            public double RoundStep
+            {
+                get => _settings.RoundStep;
+                set { _settings.RoundStep = value; OnPropertyChanged(nameof(RoundStep)); }
+            }
+
+            public bool QuickTotal
+            {
+                get => _settings.QuickTotal;
+                set { _settings.QuickTotal = value; OnPropertyChanged(nameof(QuickTotal)); }
+            }
+
             public bool TryBuild(out DimSettings settings, out string error)
             {
                 settings = null;
                 error = null;
                 if (TextHeight <= 0) { error = "文字高度必须大于 0。"; return false; }
                 if (ArrowSize <= 0) { error = "箭头大小必须大于 0。"; return false; }
+                if (BaselineSpacing <= 0) { error = "基线间距必须大于 0。"; return false; }
+                if (AutoOffset <= 0) { error = "自动标注偏移必须大于 0。"; return false; }
+                if (RoundStep <= 0) { error = "取整步长必须大于 0。"; return false; }
                 if (!double.TryParse(ManualScaleText, NumberStyles.Float, CultureInfo.InvariantCulture, out double scale) &&
                     !double.TryParse(ManualScaleText, out scale))
                 {
