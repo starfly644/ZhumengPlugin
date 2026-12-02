@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 using Autodesk.AutoCAD.Internal;
 using Autodesk.AutoCAD.Runtime;
 using AutoCAD_CSharp_plug_in.Gallery.CadCommandModule;
+using AutoCAD_CSharp_plug_in.Gallery.Dimensions;
+using AutoCAD_CSharp_plug_in.Gallery.UI;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace AutoCAD_CSharp_plug_in.Gallery.Commands
@@ -66,6 +68,12 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Commands
             new CommandDefinition { Id = "block.rename", Category = "块", Title = "改块名（全部 / 仅选中）", DefaultName = "GKM",
                                     Flags = CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw,
                                     Run = () => new BlockRename().Run() },
+            new CommandDefinition { Id = "dim.linear", Category = "标注", Title = "线性标注（点取两点或选择线段/圆弧，可连续）", DefaultName = "DD",
+                                    Flags = CommandFlags.Modal | CommandFlags.Redraw, Run = () => new LinearDimension().Run() },
+            new CommandDefinition { Id = "dim.scale", Category = "标注", Title = "设定图纸比例（标注样式随比例切换）", DefaultName = "SD",
+                                    Run = () => DrawingScaleService.PromptAndApply() },
+            new CommandDefinition { Id = "dim.settings", Category = "标注", Title = "标注设置（样式参数/比例/图层）", DefaultName = "ZMBZ",
+                                    Run = () => DimSettingsDialog.Edit() },
             new CommandDefinition { Id = SettingsId, Category = "设置", Title = "命令设置（自定义命令名和别名）", DefaultName = "ZMML",
                                     Run = () => CommandSettingsDialog.Edit(), Required = true },
             new CommandDefinition { Id = "update", Category = "设置", Title = "检查更新", DefaultName = "ZMGX",

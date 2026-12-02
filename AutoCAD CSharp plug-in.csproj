@@ -115,6 +115,7 @@
     <Compile Include="FinalSurface.cs" />
     <Compile Include="JoinToPolyline.cs" />
     <Compile Include="LayerPrompt.cs" />
+    <Compile Include="LinearDimension.cs" />
     <Compile Include="Wardrobe.cs" />
     <Compile Include="myCommands.Designer.cs">
       <AutoGen>True</AutoGen>

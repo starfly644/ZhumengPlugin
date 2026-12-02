@@ -1,0 +1,129 @@
+<Window x:Class="AutoCAD_CSharp_plug_in.Gallery.UI.DimSettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="标注设置" Width="560" Height="620" MinWidth="480" MinHeight="520"
+        ShowInTaskbar="False" FontSize="12">
+    <Window.Resources>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="恢复默认" Width="80" Click="OnReset" Margin="0,0,8,0" />
+            <Button Content="确定" Width="80" IsDefault="True" Click="OnOk" Margin="0,0,8,0" />
+            <Button Content="取消" Width="80" IsCancel="True" />
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <GroupBox Header="图层与比例" Padding="8" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="标注图层" Style="{StaticResource Label}" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding LayerOptions}" SelectedItem="{Binding SelectedLayer}"
+                                  IsEditable="True" ToolTip="优先使用当前图层（若是 BZ 标注层）；否则用此处选择" />
+
+                        <TextBlock Grid.Row="1" Text="比例来源" Style="{StaticResource Label}" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,3">
+                            <ComboBox Width="180" SelectedIndex="{Binding ScaleModeIndex}">
+                                <ComboBoxItem Content="跟随注释比例 CANNOSCALE" />
+                                <ComboBoxItem Content="手动比例" />
+                            </ComboBox>
+                            <TextBlock Text="手动" VerticalAlignment="Center" Margin="12,0,4,0" />
+                            <TextBox Width="70" Text="{Binding ManualScaleText}" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="2" Text="样式" Style="{StaticResource Label}" />
+                        <CheckBox Grid.Row="2" Grid.Column="1" Content="强制使用筑梦标注样式"
+                                  IsChecked="{Binding ForceZhuMengStyle}" Margin="0,6,0,0"
+                                  ToolTip="关闭后 DD 仍可用，但使用图纸当前标注样式" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="1" Foreground="#888" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="样式名形如 筑梦-1-100。比例只影响标注，不改变图库缩放。模型空间里设手动比例时，当前注释比例会一起改。" />
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="样式参数（纸面尺寸，单位 mm）" Padding="8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="字体" Style="{StaticResource Label}" />
+                        <TextBox Grid.Column="1" Text="{Binding FontFile}" />
+                        <TextBlock Grid.Column="2" Text="大字体" Style="{StaticResource Label}" />
+                        <TextBox Grid.Column="3" Text="{Binding BigFontFile}" />
+
+                        <TextBlock Grid.Row="1" Text="文字高度" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TextHeight}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="文字间距" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding TextGap}" />
+
+                        <TextBlock Grid.Row="2" Text="箭头" Style="{StaticResource Label}" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" SelectedValue="{Binding ArrowName}" SelectedValuePath="Tag">
+                            <ComboBoxItem Content="建筑标记" Tag="_ArchTick" />
+                            <ComboBoxItem Content="实心闭合" Tag="" />
+                            <ComboBoxItem Content="倾斜" Tag="_Oblique" />
+                            <ComboBoxItem Content="点" Tag="_Dot" />
+                            <ComboBoxItem Content="小点" Tag="_DotSmall" />
+                        </ComboBox>
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="箭头大小" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding ArrowSize}" />
+
+                        <TextBlock Grid.Row="3" Text="界线超出" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ExtLineExtend}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Text="起点偏移" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding ExtLineOffset}" />
+
+                        <TextBlock Grid.Row="4" Text="尺寸线超出" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding DimLineExtend}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Text="精度" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding Precision}" />
+
+                        <CheckBox Grid.Row="5" Grid.Column="1" Content="固定尺寸界线长度" IsChecked="{Binding FixedExtLine}" Margin="0,6,0,0" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Text="固定长度" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="5" Grid.Column="3" Text="{Binding FixedExtLineLength}" IsEnabled="{Binding FixedExtLine}" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Foreground="#888" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="颜色、线型、线宽均为随层，由 BZ 标注图层决定。文字默认在尺寸线上方且与尺寸线平行。" />
+                    </Grid>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

@@ -166,8 +166,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.GalleryCore
                 case DrawingScaleMode.Manual:
                     return cfg.ManualDrawingScale > 0 ? cfg.ManualDrawingScale : 1.0;
                 case DrawingScaleMode.AnnotationScale:
-                    AnnotationScale anno = db.Cannoscale;
-                    return anno != null && anno.PaperUnits > 0 ? anno.DrawingUnits / anno.PaperUnits : 1.0;
+                    return Dimensions.DrawingScaleService.FromAnnotation(db);
                 default:
                     return 1.0;
             }
