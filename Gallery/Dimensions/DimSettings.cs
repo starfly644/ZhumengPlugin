@@ -27,7 +27,12 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
         [DataMember(Order = 11)] public string BigFontFile { get; set; } = DefaultBigFont;
         [DataMember(Order = 12)] public double TextHeight { get; set; } = 3.0;
         [DataMember(Order = 13)] public double TextGap { get; set; } = 0.8;
+        /// <summary>第一个箭头块名（空串 = 实心闭合）</summary>
         [DataMember(Order = 14)] public string ArrowName { get; set; } = DefaultArrow;
+        /// <summary>第二个箭头块名；旧配置没有时跟随第一个</summary>
+        [DataMember(Order = 22)] public string Arrow2Name { get; set; }
+        /// <summary>引线箭头块名；旧配置没有时为实心闭合</summary>
+        [DataMember(Order = 23)] public string LeaderArrowName { get; set; }
         [DataMember(Order = 15)] public double ArrowSize { get; set; } = 1.5;
         [DataMember(Order = 16)] public double ExtLineExtend { get; set; } = 1.5;
         [DataMember(Order = 17)] public double ExtLineOffset { get; set; } = 2.0;
@@ -52,6 +57,8 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
             TextHeight = 3.0;
             TextGap = 0.8;
             ArrowName = DefaultArrow;
+            Arrow2Name = null;
+            LeaderArrowName = null;
             ArrowSize = 1.5;
             ExtLineExtend = 1.5;
             ExtLineOffset = 2.0;
@@ -72,6 +79,8 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
             if (string.IsNullOrWhiteSpace(FontFile)) FontFile = DefaultFont;
             if (BigFontFile == null) BigFontFile = DefaultBigFont;
             ArrowName = ArrowName == null ? DefaultArrow : ArrowName.Trim(); // 空串 = 实心闭合
+            Arrow2Name = Arrow2Name == null ? ArrowName : Arrow2Name.Trim();
+            LeaderArrowName = LeaderArrowName == null ? "" : LeaderArrowName.Trim();
             if (TextHeight <= 0) TextHeight = 3.0;
             if (TextGap < 0) TextGap = 0.8;
             if (ArrowSize <= 0) ArrowSize = 1.5;

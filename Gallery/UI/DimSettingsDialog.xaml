@@ -94,33 +94,36 @@
                         <TextBlock Grid.Row="1" Grid.Column="2" Text="文字间距" Style="{StaticResource Label}" />
                         <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding TextGap}" />
 
-                        <TextBlock Grid.Row="2" Text="箭头" Style="{StaticResource Label}" />
-                        <ComboBox Grid.Row="2" Grid.Column="1" SelectedValue="{Binding ArrowName}" SelectedValuePath="Tag">
-                            <ComboBoxItem Content="建筑标记" Tag="_ArchTick" />
-                            <ComboBoxItem Content="实心闭合" Tag="" />
-                            <ComboBoxItem Content="倾斜" Tag="_Oblique" />
-                            <ComboBoxItem Content="点" Tag="_Dot" />
-                            <ComboBoxItem Content="小点" Tag="_DotSmall" />
-                        </ComboBox>
+                        <TextBlock Grid.Row="2" Text="第一个箭头" Style="{StaticResource Label}" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ArrowOptions}" IsEditable="True"
+                                  Text="{Binding Arrow1Text, UpdateSourceTrigger=LostFocus}"
+                                  ToolTip="可选内置箭头，或直接输入图中的箭头块名（如 YQTICK）；改第一个时第二个跟随" />
                         <TextBlock Grid.Row="2" Grid.Column="2" Text="箭头大小" Style="{StaticResource Label}" />
                         <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding ArrowSize}" />
 
-                        <TextBlock Grid.Row="3" Text="界线超出" Style="{StaticResource Label}" />
-                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ExtLineExtend}" />
-                        <TextBlock Grid.Row="3" Grid.Column="2" Text="起点偏移" Style="{StaticResource Label}" />
-                        <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding ExtLineOffset}" />
+                        <TextBlock Grid.Row="3" Text="第二个箭头" Style="{StaticResource Label}" />
+                        <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding ArrowOptions}" IsEditable="True"
+                                  Text="{Binding Arrow2Text, UpdateSourceTrigger=LostFocus}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Text="引线箭头" Style="{StaticResource Label}" />
+                        <ComboBox Grid.Row="3" Grid.Column="3" ItemsSource="{Binding ArrowOptions}" IsEditable="True"
+                                  Text="{Binding LeaderArrowText, UpdateSourceTrigger=LostFocus}" />
 
-                        <TextBlock Grid.Row="4" Text="尺寸线超出" Style="{StaticResource Label}" />
-                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding DimLineExtend}" />
-                        <TextBlock Grid.Row="4" Grid.Column="2" Text="精度" Style="{StaticResource Label}" />
-                        <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding Precision}" />
+                        <TextBlock Grid.Row="4" Text="界线超出" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding ExtLineExtend}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Text="起点偏移" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding ExtLineOffset}" />
 
-                        <CheckBox Grid.Row="5" Grid.Column="1" Content="固定尺寸界线长度" IsChecked="{Binding FixedExtLine}" Margin="0,6,0,0" />
-                        <TextBlock Grid.Row="5" Grid.Column="2" Text="固定长度" Style="{StaticResource Label}" />
-                        <TextBox Grid.Row="5" Grid.Column="3" Text="{Binding FixedExtLineLength}" IsEnabled="{Binding FixedExtLine}" />
+                        <TextBlock Grid.Row="5" Text="尺寸线超出" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding DimLineExtend}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Text="精度" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="5" Grid.Column="3" Text="{Binding Precision}" />
 
-                        <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Foreground="#888" Margin="0,8,0,0" TextWrapping="Wrap"
-                                   Text="颜色、线型、线宽均为随层，由 BZ 标注图层决定。文字默认在尺寸线上方且与尺寸线平行。" />
+                        <CheckBox Grid.Row="6" Grid.Column="1" Content="固定尺寸界线长度" IsChecked="{Binding FixedExtLine}" Margin="0,6,0,0" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Text="固定长度" Style="{StaticResource Label}" />
+                        <TextBox Grid.Row="6" Grid.Column="3" Text="{Binding FixedExtLineLength}" IsEnabled="{Binding FixedExtLine}" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Foreground="#888" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="颜色、线型、线宽均为随层，由 BZ 标注图层决定。文字默认在尺寸线上方且与尺寸线平行。自定义箭头块图中没有时，暂用建筑标记。" />
                     </Grid>
                 </GroupBox>
             </StackPanel>

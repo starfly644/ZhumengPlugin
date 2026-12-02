@@ -48,6 +48,14 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
                 _manualScaleText = DrawingScaleService.Normalize(_settings.ManualScale)
                     .ToString("0.##", CultureInfo.InvariantCulture);
                 _fixedExtLine = _settings.FixedExtLine;
+
+                ArrowOptions = new ObservableCollection<string>(DimArrows.BuiltIn.Select(o => o.Display));
+                foreach (string name in DimArrows.CustomBlocksInUse(CadContext.ActiveDocument?.Database)
+                             .Concat(new[] { _settings.ArrowName, _settings.Arrow2Name, _settings.LeaderArrowName }))
+                {
+                    string display = DimArrows.ToDisplay(name);
+                    if (!ArrowOptions.Contains(display)) ArrowOptions.Add(display);
+                }
             }
 
             public ObservableCollection<string> LayerOptions { get; }
@@ -100,10 +108,35 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
                 set { _settings.TextGap = value; OnPropertyChanged(nameof(TextGap)); }
             }
 
-            public string ArrowName
+            /// <summary>内置箭头 + 本图标注样式在用的自定义箭头块；下拉框也可直接输入块名</summary>
+            public ObservableCollection<string> ArrowOptions { get; }
+
+            public string Arrow1Text
             {
-                get => _settings.ArrowName ?? "";
-                set { _settings.ArrowName = value ?? ""; OnPropertyChanged(nameof(ArrowName)); }
+                get => DimArrows.ToDisplay(_settings.ArrowName);
+                set
+                {
+                    string old = _settings.ArrowName;
+                    _settings.ArrowName = DimArrows.ToName(value);
+                    if (string.Equals(_settings.Arrow2Name, old, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        _settings.Arrow2Name = _settings.ArrowName;
+                        OnPropertyChanged(nameof(Arrow2Text));
+                    }
+                    OnPropertyChanged(nameof(Arrow1Text));
+                }
+            }
+
+            public string Arrow2Text
+            {
+                get => DimArrows.ToDisplay(_settings.Arrow2Name);
+                set { _settings.Arrow2Name = DimArrows.ToName(value); OnPropertyChanged(nameof(Arrow2Text)); }
+            }
+
+            public string LeaderArrowText
+            {
+                get => DimArrows.ToDisplay(_settings.LeaderArrowName);
+                set { _settings.LeaderArrowName = DimArrows.ToName(value); OnPropertyChanged(nameof(LeaderArrowText)); }
             }
 
             public double ArrowSize
@@ -188,7 +221,6 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
                 BigFontFile = _settings.BigFontFile;
                 TextHeight = _settings.TextHeight;
                 TextGap = _settings.TextGap;
-                ArrowName = _settings.ArrowName;
                 ArrowSize = _settings.ArrowSize;
                 ExtLineExtend = _settings.ExtLineExtend;
                 ExtLineOffset = _settings.ExtLineOffset;
@@ -260,6 +292,7 @@ namespace AutoCAD_CSharp_plug_in.Gallery.UI
 
         private void OnOk(object sender, RoutedEventArgs e)
         {
+            ((UIElement)sender).Focus(); // 回车确定时让下拉框的输入先提交
             if (!_model.TryBuild(out _, out string error))
             {
                 DialogHelper.Error(error);

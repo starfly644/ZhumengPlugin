@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Autodesk.AutoCAD.Colors;
@@ -242,30 +243,34 @@ namespace AutoCAD_CSharp_plug_in.Gallery.Dimensions
             style.Dimlwd = LineWeight.ByLayer;
             style.Dimlwe = LineWeight.ByLayer;
 
-            if (IsClosedArrow(settings.ArrowName))
-            {
-                style.Dimblk = ObjectId.Null;
-                style.Dimblk1 = ObjectId.Null;
-                style.Dimblk2 = ObjectId.Null;
-                style.Dimsah = false;
-                return;
-            }
-
-            ObjectId arrow = EnsureArrowBlock(tr, db, settings.ArrowName);
-            if (!arrow.IsNull)
-            {
-                style.Dimblk = arrow;
-                style.Dimblk1 = arrow;
-                style.Dimblk2 = arrow;
-                style.Dimsah = false;
-            }
+            ObjectId arrow1 = ResolveArrow(tr, db, settings.ArrowName);
+            ObjectId arrow2 = ResolveArrow(tr, db, settings.Arrow2Name);
+            style.Dimsah = arrow1 != arrow2;
+            style.Dimblk = arrow1;
+            style.Dimblk1 = arrow1;
+            style.Dimblk2 = arrow2;
+            style.Dimldrblk = ResolveArrow(tr, db, settings.LeaderArrowName);
         }
 
-        /// <summary>实心闭合箭头在 DIMBLK 中用空名表示，无需块</summary>
-        private static bool IsClosedArrow(string arrowName) =>
-            string.IsNullOrWhiteSpace(arrowName) || arrowName == ".";
+        private static readonly HashSet<string> WarnedMissingArrows = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>确保箭头块存在；通过临时设置 DIMBLK 让 AutoCAD 生成内置箭头</summary>
+        /// <summary>箭头名 → 块 Id；Null 表示实心闭合。图中没有的自定义块退回默认箭头</summary>
+        private static ObjectId ResolveArrow(Transaction tr, Database db, string arrowName)
+        {
+            if (DimArrows.IsClosedFilled(arrowName)) return ObjectId.Null;
+            arrowName = arrowName.Trim();
+
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            if (bt.Has(arrowName)) return bt[arrowName];
+            if (DimArrows.IsBuiltIn(arrowName)) return EnsureArrowBlock(tr, db, arrowName);
+
+            if (WarnedMissingArrows.Add(arrowName))
+                AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage(
+                    $"\n[标注] 图中没有箭头块“{arrowName}”，暂用{DimArrows.ToDisplay(DimSettings.DefaultArrow)}。");
+            return EnsureArrowBlock(tr, db, DimSettings.DefaultArrow);
+        }
+
+        /// <summary>确保内置箭头块存在；通过临时设置 DIMBLK 让 AutoCAD 生成</summary>
         private static ObjectId EnsureArrowBlock(Transaction tr, Database db, string arrowName)
         {
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
